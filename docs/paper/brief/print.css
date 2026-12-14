@@ -1,0 +1,35 @@
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; }
+body { margin: 0; color: #1a2225; background: #dededb; font: 10.5pt/1.36 'Helvetica Neue', Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+html[lang=en] .lead { font-size: 12pt; line-height: 1.4; }
+html[lang=en] h1 { font-size: 23pt; }
+html[lang=en] p { text-wrap: pretty; }
+html[lang=zh-CN] body { font: 11pt/1.68 'PingFang SC', 'Noto Sans CJK SC', sans-serif; }
+section { width: 210mm; height: 296.8mm; padding: 15mm 18mm 13mm; position: relative; margin: 0 auto; background: white; break-after: page; }
+section:last-child { break-after: auto; }
+header,footer { display: flex; justify-content: space-between; align-items: baseline; font-size: 9pt; }
+header { border-bottom: 1.5pt solid currentColor; padding-bottom: 2.8mm; margin-bottom: 8mm; }
+header b { font-size: 12pt; }
+header span,footer,.caption { color: #536062; }
+footer { position: absolute; bottom: 12mm; left: 18mm; right: 18mm; border-top: .6pt solid #c1c8c7; padding-top: 2.5mm; }
+h1,h2,p { margin: 0; }
+h1 { font-size: 25pt; line-height: 1.16; font-weight: 650; margin-bottom: 4mm; }
+h1 span { color: #a23f2b; font-size: 13pt; vertical-align: 3pt; padding-right: 4mm; }
+h2 { font-size: 13pt; line-height: 1.3; margin: 5.7mm 0 1.4mm; }
+p + p { margin-top: 2.3mm; }
+.lead { font-size: 12.5pt; line-height: 1.48; color: #245e58; margin-bottom: 4mm; }
+table { width: 100%; border-collapse: collapse; margin: 4.5mm 0 2.5mm; font-size: 10pt; line-height: 1.4; font-variant-numeric: tabular-nums; }
+th, td { padding: 1.8mm 2mm; border-bottom: .55pt solid #ccd2d0; text-align: left; }
+th { background: #203434; color: white; font-weight: 500; }
+td:first-child { font-weight: 550; }
+.counts td:nth-child(2) { font-weight: 650; color: #235c56; text-align: right; padding-right: 5mm; }
+.scores td:not(:first-child),.scores th:not(:first-child) { text-align: center; }
+.caption, .sources { font-size: 9pt; line-height: 1.52; }
+.sources { margin-top: 5.5mm; color: #43565a; }
+.sources b { color: #a23f2b; }
+a { color: #195d58; text-decoration: underline; text-underline-offset: 1.6pt; }
+.formula { font: 13pt/1.48 Georgia, 'Times New Roman', serif; }
+.panel { background: #f0f4f2; margin: 4mm 0; padding: 3.5mm 4mm; border-left: 2.5pt solid #28766d; }
+.flow { display: flex; justify-content: space-between; background: #203434; color: white; padding: 3.5mm 4.5mm; align-items: center; font-size: 10pt; }
+.flow span { color: #dfb46c; }
+@media screen { section { margin: 2rem auto; } }

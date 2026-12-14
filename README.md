@@ -2,15 +2,20 @@
 
 上海高中化学结构化题库、知识图谱与自适应诊断引擎。
 
-[English](README.en.md) · [题目样例](data/samples/sample_55.jsonl) · [数据说明](data/README.md) · [项目页](https://chris-tlc.github.io/YHer-Chemistry/)
+[English](README.en.md) · [项目页](https://chris-tlc.github.io/YHer-Chemistry/) · [中文技术说明](docs/pages/paper/YHer-Chemistry-zh.pdf) · [试用记录](docs/PILOT.md) · [开发记录](docs/writeup/chemistry.md)
 
-选择一个知识点，做几道题。系统根据作答调整选题，给出讲解和练习，再用未见过的题族验证，最后列出建议复习的内容。可在本机体验，也可以单独读取题库或调用诊断接口。
+**30 秒看一次诊断**　[化学计量回放](https://chris-tlc.github.io/YHer-Chemistry/replay.html#mole)：配液题填 82 和 8.2，下一题有什么不同？另有[提前结束](https://chris-tlc.github.io/YHer-Chemistry/replay.html#redox)和[验证未通过](https://chris-tlc.github.io/YHer-Chemistry/replay.html#iron)两个案例。回放采用引擎模拟作答，免安装。
 
-**Pre-alpha**　题目以高三复习为主，不按年级筛题。小范围试用关注可用性，未测量提分效果。诊断仅供参考，不能替代教师判断。
+**Pre-alpha**　适合高三专题复习和开发者复现。不按年级筛题。10 位同学试用，其中 5 位复测了 03 版。04 版只做了工程回归。没有测量学习效果，诊断不能替代教师判断。
 
 ## 本地试用
 
 使用完整试用包或 `git clone` 得到的仓库。GitHub 自动生成的源码压缩包会省略部分数据。安装 Python 3.11–3.14，首次启动需要联网安装依赖。
+
+```bash
+git clone https://github.com/Chris-TLC/YHer-Chemistry.git
+cd YHer-Chemistry
+```
 
 | 系统 | 入口 |
 | --- | --- |
@@ -22,7 +27,7 @@
 
 ## 数据与诊断
 
-155 组试卷整理为 3,329 道题，知识图谱包含 135 个节点。2,526 道题进入可用性审核，1,202 道通过，其中 973 道有可信对齐。399 道支持确定性判分，暂停待核题族后剩 376 道候选。当前开放 24 个知识点。
+155 组试卷整理为 3,329 道题，知识图谱包含 135 个节点。2,526 道题进入可用性审核，1,202 道通过，其中 973 道有可信对齐。399 道支持确定性判分，暂停待核题族后剩 376 道候选，含前置题和未开放专题的题。当前开放 24 个知识点。见[题目样例](data/samples/sample_55.jsonl)和[数据说明](data/README.md)。
 
 [选题器](engine/selector.py)用预期信息增益选择下一题。[诊断模型](engine/mastery.py)根据作答更新四种状态的概率，分别对应已掌握、前置知识欠缺、推理不稳定和未掌握。[会话服务](core/learning/session_service.py)按题族隔离诊断、练习和验证。
 
@@ -45,6 +50,6 @@ with urllib.request.urlopen(req) as res:
     print(json.load(res)['assignment']['question']['stem_text'])
 ```
 
-[接口文档](http://127.0.0.1:8700/docs) · [测试说明](docs/TESTING.md) · [历史技术报告](docs/paper/YHer_Engineering_Evidence_Report.pdf)
+[接口文档](http://127.0.0.1:8700/docs) · [测试和复现](docs/TESTING.md) · [历版报告](docs/paper/README.md)
 
 项目原创代码采用 [MIT](LICENSE)。试题、插图、答案、解析和第三方视频资料的权利说明见 [NOTICE](NOTICE)。

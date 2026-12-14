@@ -8,7 +8,7 @@ The 24 scenarios in this directory exist only for reproducible engineering demos
 - Default output goes to `/tmp/yher_synthetic_demo_replays/`.
 - The replayer refuses to write into `data/local_store/`, `data/study_logs/`, or anywhere else under the repository's `data/`.
 - Synthetic user IDs use the `SYNTHETIC_DEMO_` prefix.
-- The product currently opens 27 nodes; the plan matrix keeps the 28th ("化学反应速率" / reaction rate) reserved and replays it as expected-closed, rather than bypassing the five-family opening gate.
+- Pilot 04 opens 24 topics. The matrix retains four expected-closed topics (化学反应速率、同分异构体、基本操作、芳香烃) to exercise the five-family gate.
 
 ## Verification and replay
 

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>诊断回放 · YHer Chemistry</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="replay.css">
+  <script defer src="traces.js"></script>
+  <script defer src="replay.js"></script>
+</head>
+<body class="replay">
+  <header><div class="wrap nav">
+    <a href="index.html" class="brand">YHer Chemistry</a>
+    <a href="paper/YHer-Chemistry-zh.pdf">技术说明 · PDF</a>
+  </div></header>
+  <main class="wrap">
+    <div class="headline"><h1>诊断回放</h1><p>04 版引擎 · 30 分钟档 · 模拟作答，非学生记录</p></div>
+    <nav aria-label="回放案例" class="cases">
+      <a href="#redox"><small>01</small>氧化还原反应</a>
+      <a href="#mole"><small>02</small>化学计量</a>
+      <a href="#iron"><small>03</small>铁及其化合物</a>
+    </nav>
+    <noscript>回放需要 JavaScript。可阅读上方的技术说明。</noscript>
+    <div class="timeline" aria-label="回放步骤"></div>
+    <div class="snapshot" aria-live="polite" aria-atomic="true">
+      <article>
+        <div class="phase"><span id="phase"></span><span id="number"></span></div>
+        <h2 id="title"></h2>
+        <p id="source"></p>
+        <p id="answer"></p>
+        <p id="reason"></p>
+      </article>
+      <aside>
+        <h3>四状态估计</h3>
+        <div class="belief"></div>
+        <p id="gain"></p>
+        <p>模型权重未经学生样本校准，不能当作考试得分或诊断准确率。</p>
+      </aside>
+    </div>
+    <div class="controls">
+      <button type="button" id="prev" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>上一步</button>
+      <button type="button" id="end">看复盘</button>
+      <button type="button" id="next"><span>下一步</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button>
+    </div>
+    <p class="provenance">题意为摘要，选项字母沿用原题。每步显示判定，实际诊断和验证不提前公布答案。<a href="https://github.com/Chris-TLC/YHer-Chemistry/blob/main/scripts/build_web_replays.py">生成脚本</a></p>
+  </main>
+</body>
+</html>

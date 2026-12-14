@@ -24,8 +24,11 @@ def _item(
     options: dict[str, str] | None = None,
     distractor_map: dict[str, str] | None = None,
 ):
+    from core.learning.item_catalog import CatalogItem
+
     class Item:
-        pass
+        # Some cases switch scoring_mode after construction.
+        engine_type = CatalogItem.engine_type
 
     item = Item()
     item.item_id = item_id

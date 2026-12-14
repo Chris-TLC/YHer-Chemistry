@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>YHer Chemistry · 技术说明</title><link rel="stylesheet" href="print.css"></head>
+<body>
+<section>
+  <header><b>YHer Chemistry</b><span>技术说明　 /　04 本地版　 /　2026.12.15</span></header>
+  <h1><span>01</span>从一份试卷到一道可判分的题</h1>
+  <p class="lead">一位同学拿到一道绿锈滴定题，题面只问样品中有多少摩尔 Fe²⁺。题库里有答案，但给他看的题面缺了整段实验数据。</p>
+  <h2>提取题目，也要保留上下文</h2>
+  <p>YHer Chemistry 用上海高中化学试题做单专题诊断。155 组试卷中，高考试卷 18 组，模拟卷 129 组，其他校卷 8 组。知识图谱含 135 个节点，连接专题、前置知识与学习资源。</p>
+  <p>从 Word 文档提取段落、表格、公式和图片引用，按答案、解析等标记分块。题目用独立标识关联来源，再与历史题库中的选项、知识点和答案信息对齐。3,329 道题中有 926 道缺少独立的答案来源路径；有答案块不等于经过独立核验。</p>
+  <table class="counts"><thead><tr><th>筛选阶段</th><th>题数</th><th>保留条件</th></tr></thead><tbody>
+    <tr><td>v4.1 结构化题库</td><td>3,329</td><td>保留来源、题面与答案块，包括不能直接使用的记录</td></tr>
+    <tr><td>进入可用性审核</td><td>2,526</td><td>在 R5 清单中有记录；未列入的题默认不出</td></tr>
+    <tr><td>通过审核</td><td>1,202</td><td>R5 明确允许使用</td></tr>
+    <tr><td>可信对齐</td><td>973</td><td>能可靠关联历史题目，合计 963 个题族</td></tr>
+    <tr><td>可按规则判分</td><td>399</td><td>选择题或能按明确规则比较的填空题</td></tr>
+    <tr><td>04 版候选</td><td>376</td><td>暂停待核题族，少用其中的 23 道可判分题</td></tr>
+  </tbody></table>
+  <p class="caption">各行是嵌套子集。376 道包括前置题和未开放专题中的题，不是逐题人工认证的金标准集。</p>
+  <h2>回到松江二模第 17 题</h2>
+  <p>实验条件写在第 16 题之后。按小问切分，完整的句子留下了，做题需要的条件却没跟过来。核对原卷后，04 版在展示时补回取样体积、滴定浓度、消耗体积和反应式。</p>
+  <div class="panel">高锰酸根与 Fe²⁺ 按 1∶5 反应。25.00 mL 分取液中有 0.00100 mol Fe²⁺，再按 250 mL 的总体积换算，才得到原样中的 0.0100 mol。</div>
+  <p>同组第 15 题缺装置图，暂不出题。另一道题的答案与原卷冲突，也暂停整个题族。学生端只改变出题范围，原始记录留给后续复核。</p>
+  <p class="sources"><b>依据</b>　<a href="https://github.com/Chris-TLC/YHer-Chemistry/blob/main/data/README.md">数据来源与筛选</a>　/　<a href="https://github.com/Chris-TLC/YHer-Chemistry/blob/main/core/learning/item_catalog.py">对齐与题族</a>　/　<a href="https://github.com/Chris-TLC/YHer-Chemistry/blob/main/core/learning/study_quality.py">学生端材料与暂停规则</a></p>
+  <footer><span>Licheng Tu　 /　上海高中化学</span><span>01　 /　03</span></footer>
+</section>
+<section>
+  <header><b>YHer Chemistry</b><span>技术说明　 /　自适应诊断</span></header>
+  <h1><span>02</span>一次作答怎样改变下一题</h1>
+  <p class="lead">配液题的参考值是 8.2 mL。把第一步的作答改成 82，保持题库、初始状态和时间预算相同，下一题就从阿伏加德罗常数换成了氧同位素。</p>
+  <div class="flow">预留验证题族<span>→</span>诊断与更新<span>→</span>例题与练习<span>→</span>独立验证<span>→</span>复盘</div>
+  <h2>四种可能的状态</h2>
+  <p>系统分别为已掌握 M、前置知识欠缺 P、推理不稳定 C、未掌握 U 分配权重。新档案从各 25% 开始。对可判分的作答 r，模型用题目类型、难度和前置关系给出各状态下的似然，再做贝叶斯更新。</p>
+  <div class="formula panel">b′(s) = b(s) L(r | s, q) / Σᵤ b(u) L(r | u, q)<br>IG(q) = H(b) − Σᵣ p(r | q, b) H(b′ᵣ)</div>
+  <p>H 是以 2 为底的熵。选题器对候选题 q 枚举可能的回答，用当前权重估计每种回答出现的概率。答完后平均能减少多少不确定性，就是这道题的预期信息增益。</p>
+  <table class="scores"><thead><tr><th>模拟首答</th><th>M</th><th>P</th><th>C</th><th>U</th><th>第二题题意</th></tr></thead><tbody>
+    <tr><td>8.2 mL，正确</td><td>54.2%</td><td>7.8%</td><td>36.1%</td><td>1.8%</td><td>阿伏加德罗常数</td></tr>
+    <tr><td>82 mL，错误</td><td>4.3%</td><td>37.2%</td><td>17.1%</td><td>41.5%</td><td>氧同位素的电子数</td></tr>
+  </tbody></table>
+  <p class="caption">同一引擎，两个独立的内存会话。数值是首答后的模型权重，因四舍五入合计可能不等于 100%。</p>
+  <h2>何时停止，怎样验证</h2>
+  <p>至少取得 4 次直接作答，且某一状态权重达到 80%，即可提前结束诊断。题量、时间和候选题不足也会限制流程。氧化还原回放中，连续 4 题答对后 M 达到 83.8%，没有做满 9 题。</p>
+  <p>开场时按题族分组，先预留两个不同题族用于验证，再分配练习。只有至少 5 个独立可判分题族的专题才开放，当前共 24 个。未判分的简答只供自查；选看整课不计入掌握证据。</p>
+  <p>铁专题回放中，诊断 4 题全对，验证却漏算了分取倍数，最终只对 1 题。复盘先列两道验证题的结果，再单独展示累计估计。两次答对也不足以证明长期掌握。</p>
+  <p class="sources"><b>复现</b>　<a href="https://github.com/Chris-TLC/YHer-Chemistry/blob/main/engine/mastery.py">状态更新</a>　/　<a href="https://github.com/Chris-TLC/YHer-Chemistry/blob/main/engine/selector.py">信息增益与停止规则</a>　/　<a href="https://github.com/Chris-TLC/YHer-Chemistry/blob/main/scripts/build_web_replays.py">模拟输入</a>　/　<a href="https://chris-tlc.github.io/YHer-Chemistry/replay.html#mole">交互回放</a></p>
+  <footer><span>Licheng Tu　 /　模拟作答，不代表学生表现</span><span>02　 /　03</span></footer>
+</section>
+<section>
+  <header><b>YHer Chemistry</b><span>技术说明　 /　试用与局限</span></header>
+  <h1><span>03</span>十位同学用过之后</h1>
+  <p class="lead">10 人都说自己能启动并完成一次学习。问到推荐内容有没有参考价值，8 人给了 2 分。检查链接后发现，选了铁及其化合物，有时打开的却是钠。</p>
+  <h2>第一轮：自愿交回的 10 份反馈表</h2>
+  <p>同学在自己的电脑上选专题、答题并复盘。部分电脑已有环境，不能当作 10 次全新安装。没有采集个人日志。下表选列九项中的五项，1 为非常不同意，5 为非常同意，未体验不计入。</p>
+  <table class="scores"><thead><tr><th>评价内容</th><th>有效人数</th><th>中位数</th><th>范围</th></tr></thead><tbody>
+    <tr><td>安装和启动说明容易理解</td><td>9</td><td>4</td><td>4–4</td></tr>
+    <tr><td>每一步操作明确</td><td>10</td><td>4</td><td>3–5</td></tr>
+    <tr><td>薄弱点判断符合自己的感受</td><td>10</td><td>2.5</td><td>2–3</td></tr>
+    <tr><td>推荐内容有参考价值</td><td>10</td><td>2</td><td>2–4</td></tr>
+    <tr><td>愿意再次使用</td><td>10</td><td>3</td><td>2–4</td></tr>
+  </tbody></table>
+  <h2>03 版：分集对了，还得自己找片段</h2>
+  <p>课程原先按合集位置跳转。现在点击时按内容标识查找，再核对标题和时长。原试用者中有 5 人回复，均确认分集一致、操作更顺。只看了开头约 5 秒至 1 分钟，无法判断整课是否讲到具体错题。复测没有重做统一量表，不计算前后分差。</p>
+  <h2>04 版：只做工程验证</h2>
+  <p>除补全题组材料外，判分允许用普通数字或上标写电子排布，多选题可直接选择多项，复盘分列错题和未判分题。24 个合成场景共 32 次会话，22 次完成、6 次按预期暂停、4 次按预期关闭。没有新增真人试用。</p>
+  <h2>还不能回答的问题</h2>
+  <p>早期盲测中，作者能辨认出约 87% 的从零生成题。这是单人对题目风格的辨认，不衡量题目质量。生成题没有用于诊断。题库偏高三，年级不筛题。模型参数未经学生样本校准，试用也没有教师独立评判或长期追踪，无法估计诊断准确率或提分效果。</p>
+  <p class="sources"><b>资料</b>　<a href="https://github.com/Chris-TLC/YHer-Chemistry/blob/main/docs/PILOT.md">匿名汇总</a>　/　<a href="https://github.com/Chris-TLC/YHer-Chemistry/blob/main/docs/paper/source/sections_exp1.tex">生成题盲测</a>　/　<a href="https://github.com/Chris-TLC/YHer-Chemistry/blob/main/docs/TESTING.md">复现命令</a>　/　<a href="https://github.com/Chris-TLC/YHer-Chemistry">代码与数据</a>。原创代码采用 MIT；第三方材料按来源保留权利。</p>
+  <footer><span>Licheng Tu　 /　小样本可用性试用</span><span>03　 /　03</span></footer>
+</section>
+</body></html>

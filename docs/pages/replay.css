@@ -1,0 +1,64 @@
+.replay .wrap { max-width: 1020px; }
+.replay header { background: var(--ink); color: white; }
+.replay .nav { min-height: 62px; font-size: .85rem; }
+.replay a { text-underline-offset: .25em; }
+.replay .brand { font-size: 1.12rem; }
+.headline, .cases, .controls, .phase, .timeline { display: flex; align-items: center; }
+.headline { gap: 1.2rem; padding: 2.5rem 0 1.8rem; align-items: baseline; }
+.headline h1 { font-size: 2.1rem; margin: 0; }
+.headline p, #source, .provenance, .snapshot aside p { color: var(--muted); font-size: .84rem; }
+.cases { border-bottom: 1px solid var(--line); gap: 2.6rem; }
+.cases a { text-decoration: none; color: var(--muted); padding: .7rem 0; border-bottom: 3px solid transparent; }
+.cases a[aria-current="page"], .cases a:hover { border-color: var(--rust); color: var(--ink); font-weight: 600; }
+.cases small { font: .8rem ui-monospace, monospace; margin-right: .6rem; color: var(--rust); }
+.replay button { font: inherit; cursor: pointer; background: none; border: 0; color: inherit; }
+.timeline { gap: 5px; margin: 1.3rem 0; }
+.timeline button { flex: 1; padding: 0; height: 34px; }
+.timeline button::after { content: ''; display: block; height: 4px; background: var(--line); }
+.timeline .seen::after { background: var(--teal); }
+.timeline button[aria-current="step"]::after, .timeline button:hover::after { background: var(--rust); }
+.snapshot { display: grid; grid-template-columns: 1.6fr 1fr; gap: 3rem; min-height: 315px; }
+.snapshot article { min-width: 0; }
+.phase { justify-content: space-between; color: var(--rust); font-weight: 650; font-size: .92rem; }
+#number { font: .86rem ui-monospace, monospace; }
+.snapshot h2 { font-size: 1.55rem; line-height: 1.5; font-weight: 600; margin: .8rem 0 .7rem; }
+.snapshot aside { border-left: 1px solid var(--line); padding: 0 0 0 2.5rem; }
+#answer { font-weight: 650; color: var(--teal); margin: 1.25rem 0 .6rem; }
+#answer.wrong { color: var(--rust); }
+#reason { line-height: 1.72; color: var(--ink-soft); }
+.belief { margin: 1.3rem 0; }
+.belief div { display: grid; grid-template-columns: 6rem auto 3.4rem; align-items: center; font-size: .9rem; margin: 1rem 0; }
+.belief b { font: .87rem ui-monospace, monospace; text-align: right; }
+.belief span { background: var(--line); }
+.belief span::before { content: ''; display: block; height: 7px; width: var(--weight); background: var(--teal); }
+.belief div:nth-child(2) span::before { background: var(--ochre); }
+.belief div:nth-child(3) span::before { background: var(--rust); }
+.belief div:nth-child(4) span::before { background: var(--ink-soft); }
+#gain { color: var(--ink); margin-bottom: .55rem; }
+.controls { gap: 1rem; padding: 1rem 0; border-block: 1px solid var(--line); }
+.controls button { display: flex; align-items: center; justify-content: center; gap: .4rem; height: 44px; font-size: .92rem; }
+.controls svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.controls button:disabled { opacity: .42; cursor: default; }
+#end { margin-left: auto; }
+#next { width: 116px; background: var(--ink); color: white; border-radius: 3px; }
+#next:hover { background: var(--teal); }
+.provenance { margin: 1.2rem 0 2rem; }
+@media (max-width: 790px) {
+  .snapshot { grid-template-columns: 1fr; gap: 1rem; min-height: 0; }
+  .snapshot aside { padding: .9rem 0; border-left: 0; border-top: 1px solid var(--line); }
+  .headline { display: block; padding: 1.15rem 0 .6rem; }
+  .headline h1 { font-size: 1.55rem; margin-bottom: .2rem; }
+  .cases { justify-content: space-between; gap: .1rem; font-size: .88rem; }
+  .cases small { display: none; }
+  .timeline { margin: .25rem 0; }
+  .snapshot h2 { font-size: 1.13rem; margin: .35rem 0; }
+  .snapshot h3 { font-size: .96rem; }
+  .snapshot article { min-height: 225px; }
+  #answer, #reason { font-size: .92rem; }
+  #source, .headline p, .snapshot aside p, .provenance { font-size: .77rem; }
+  #answer { margin: .6rem 0 .2rem; }
+  .belief, .belief div { margin: .4rem 0; }
+  .controls { background: var(--paper); bottom: 0; position: sticky; gap: .3rem; padding: .6rem 0; }
+  .controls button { font-size: .83rem; }
+  #next { width: 100px; }
+}
