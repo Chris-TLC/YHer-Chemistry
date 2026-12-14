@@ -1,0 +1,113 @@
+% !TeX program = xelatex
+\documentclass[11pt,letterpaper]{article}
+\usepackage{xeCJK}
+\setCJKmainfont{FandolSong-Regular.otf}[BoldFont=FandolSong-Bold.otf]
+\setCJKmonofont{FandolFang-Regular.otf}
+\usepackage{yher}
+\renewcommand{\abstractname}{摘要}
+\renewcommand{\tablename}{表}
+\captionsetup{labelsep=quad}
+\linespread{1.18}
+\setlength{\parindent}{2em}
+\title{\textbf{YHer Chemistry：自适应选题与独立验证}}
+\date{2026 年 12 月}
+\hypersetup{pdftitle={YHer Chemistry：自适应选题与独立验证},pdflang={zh-CN}}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+\noindent
+YHer Chemistry 使用上海高中化学试题，对单个知识点进行自适应诊断。从试卷中提取的 3,329 道题里，有 376 道通过筛选，可供系统按规则判分。本文以一道缺少滴定数据的试题为例，说明按题号切分试卷时如何丢失小问共用的条件。随后在两个模拟会话中改变同一道题的首答，考察四状态模型对下一题选择的影响。10 名同学参加试用，推荐内容的评分最低。修正视频链接后，参与复测的 5 人均确认分集与页面相符。试用只考察可用性，未测量学习效果。
+\end{abstract}
+
+\section{题库构建与筛选}
+\subsection{题面提取与答案对齐}
+题库收录上海高中化学试卷 155 组，包括高考卷 18 组、模拟卷 129 组及其他校卷 8 组。提取程序读取 Word 文档中的段落、表格、公式和图片引用，以答案和解析标记划分内容块，再将题目与历史题库中的选项、答案和知识点关联。共有 926 道题缺少独立的答案来源路径。仅凭题目下附有答案，无法确认该答案是否经过独立核验。
+
+\begin{table}[h]
+\centering\small
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rl@{}}
+\toprule
+筛选阶段 & 题数 & 保留条件 \\
+\midrule
+结构化题库 & 3,329 & v4.1 的全部记录，含材料不完整的题目 \\
+纳入可用性审核 & 2,526 & 在 R5 审核清单中有记录 \\
+通过审核 & 1,202 & 审核结论明确允许出题 \\
+可信对齐 & 973 & 能够可靠关联历史题目 \\
+规则判分 & 399 & 选项、数值或电子排布有明确的比对规则 \\
+04 版候选 & 376 & 排除所属题族尚待复核的题目 \\
+\bottomrule
+\end{tabular*}
+\caption{同一题库逐步筛选后的题数。每一行均为上一行的子集。}
+\end{table}
+
+\noindent
+系统把关联到同一历史记录或题干规范化后相同的题目归入同一题族。973 道题分属 963 个题族。04 版暂停了 30 个待核题族，其中有 23 道题原可按规则判分。余下的 376 道候选题中，部分用于检查前置知识，部分所属专题因题族数不足而尚未开放。
+
+\newpage
+\subsection{共用材料缺失的处理}
+上海松江区 2025 届高三二模第 17 题要求计算绿锈样品中 \ferrous{} 的物质的量。原卷把滴定数据放在第 16 题之后。提取程序按题号切分时，将这段材料留在了上一题。第 17 题有完整的问句和参考答案，学生却拿不到计算所需的数值。
+
+原卷给出的分取体积为 25.00\,mL，滴定至终点消耗 20.00\,mL 浓度为 0.0100\,mol/L 的酸性高锰酸钾溶液。高锰酸根与 \ferrous{} 按 $1:5$ 反应，分取液中含有 0.00100\,mol 的 \ferrous{}。按总体积 250\,mL 换算，原样中含 0.0100\,mol。04 版仅在题目标识、文本和内容块结构均与核对记录一致时\source{core/learning/study_quality.py}{补入共用材料}。同组第 15 题缺少装置图，相关题族暂停使用。
+
+\section{自适应诊断}
+\subsection{状态更新与选题准则}
+知识图谱包含 135 个节点，记录知识点及其前置关系。对给定节点，模型考虑四种状态：已掌握（M）、前置知识欠缺（P）、推理不稳定（C）和未掌握（U）。令 $b(s)$ 为状态 $s$ 的权重。新档案中四个状态的初始权重均为 0.25。对题目 $q$ 观察到可判分的作答结果 $r$ 后，按贝叶斯公式更新：
+\updateeq
+\noindent
+分母是模型预测的作答概率 $P(r\mid q)$。\source{engine/selector.py}{选题器}对每道候选题分别计算答对和答错后的状态分布。用 $H$ 表示以比特为单位的熵，优先选择预期信息增益最大的题目：
+\gaineq
+
+\subsection{首答对下一题的影响}
+两次模拟使用相同的题库、时钟、初始权重和 30 分钟时限。首题要求计算配制溶液所需的浓硫酸体积。按 M、P、C、U 的顺序，\source{engine/mastery.py}{模型}设定的答对概率依次为 0.90、0.13、0.60、0.03。答错概率分别为 1 减去对应的答对概率。
+
+\begin{table}[h]
+\centering\small
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rrrrl@{}}
+\toprule
+首题作答 & M & P & C & U & 第二题考查内容 \\
+\midrule
+\branches{阿伏加德罗常数}{两种氧同位素单质的电子数}
+\bottomrule
+\end{tabular*}
+\caption{模拟首答后的状态权重（\%），保留一位小数。首题参考值为 8.2\,mL。}
+\end{table}
+
+\noindent
+由于初始权重相等，答对后 M 的权重为 $0.90/1.66$，约为 54.2\%。改填 82\,mL 后，P 和 U 的权重接近，下一题随之改变。模型在这一步只观察到答错，无法分辨作答者是否只是写错了小数点。
+
+\newpage
+\subsection{停止条件与独立验证}
+每个开放专题至少要有 5 个互不重复、可按规则判分的题族，目前有 24 个专题满足条件。系统先预留两个题族用于验证，再分配诊断题和练习题。取得至少 4 次针对该知识点的直接作答后，若某一状态权重达到 0.80，诊断可以提前结束。题量和时间也限制出题次数。未判分的自查练习和视频观看均不参与状态更新。
+
+氧化还原反应的模拟会话中，连续答对 4 题后 M 的权重达到 0.838，诊断在 9 题上限之前结束。铁及其化合物的模拟会话也答对了全部 4 道诊断题，但验证时在第 17 题中只填了分取液的结果，漏乘 10，最终两道验证题只答对一道。复盘页分开报告本次验证结果和累计状态估计。
+
+\section{用户试用与局限}
+\subsection{首次试用结果}
+10 名同学在自己的电脑上选择专题并自愿交回问卷。所有人均报告独立启动程序并完成一次学习。部分电脑已有运行环境，因此不能视为 10 次从零安装。试用未收集个人作答日志。未体验的项目不计入评分。
+
+\begin{table}[h]
+\centering\small
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rrr@{}}
+\toprule
+评价内容 & 有效人数 & 中位数 & 范围 \\
+\midrule
+安装和启动说明容易理解 & 9 & 4 & 4--4 \\
+每一步的操作要求明确 & 10 & 4 & 3--5 \\
+对薄弱点的判断符合自己的感受 & 10 & 2.5 & 2--3 \\
+推荐内容有参考价值 & 10 & 2 & 2--4 \\
+愿意再次使用 & 10 & 3 & 2--4 \\
+\bottomrule
+\end{tabular*}
+\caption{首次试用问卷九项中的五项。1 分为非常不同意，5 分为非常同意。}
+\end{table}
+
+\subsection{复测与适用范围}
+8 人给推荐内容打了 2 分。复查发现，铁及其化合物的链接打开了钠的课程。03 版改为按视频内容标识查找分集，再核对标题和时长。原试用者中有 5 人参加复测，均确认分集相符。他们只观看了开头约 5 秒至 1 分钟，无法判断课程是否覆盖具体错题。复测未重复填写量表。
+
+04 版补回共用材料，并允许用普通数字或上标表示轨道电子数。24 个合成场景共产生 32 次会话，22 次完成、6 次按预期暂停、4 次因专题未开放而结束。这一版没有新增真人试用。
+
+诊断用题以高三复习题为主，未按年级筛选，也不使用生成题。在\source{docs/paper/source/sections_exp1.tex}{早期盲测}中，作者辨认出约 87\% 的从零生成题。该结果仅反映一名评判者对试题来源的辨别能力，不能衡量试题质量。模型参数未经学生数据校准，试用缺少教师独立评判和后续测试，无法估算诊断准确率或学习保持情况。
+
+\paragraph{复现材料} \href{\repo}{\texttt{github.com/Chris-TLC/YHer-Chemistry}}，版本 \texttt{aba767b}：\source{data/README.md}{题库说明}、\source{scripts/build_web_replays.py}{模拟输入}、\source{docs/PILOT.md}{试用汇总}和\source{docs/TESTING.md}{复现步骤}。原创代码采用 MIT 许可，第三方材料见 \source{NOTICE}{NOTICE}。
+\end{document}

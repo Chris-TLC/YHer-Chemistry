@@ -1,0 +1,26 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{yher}[2026/12/15 YHer Chemistry technical notes]
+\RequirePackage[margin=1in]{geometry}
+\RequirePackage{amsmath,amssymb,booktabs,caption}
+\RequirePackage[unicode,hidelinks]{hyperref}
+\captionsetup{font=small}
+\setlength{\emergencystretch}{2em}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{5pt}
+\renewcommand{\arraystretch}{1.12}
+\author{\textbf{Licheng Tu}}
+\hypersetup{pdfauthor={Licheng Tu}}
+\newcommand{\repo}{https://github.com/Chris-TLC/YHer-Chemistry}
+\newcommand{\source}[2]{\href{\repo/blob/aba767b5e99c6cfaf2317d1ddf43fab2a3614217/#1}{#2}}
+\newcommand{\ferrous}{\ensuremath{\mathrm{Fe}^{2+}}}
+
+% Binary responses. The prior and the likelihood refer to the same node.
+\newcommand{\updateeq}{%
+  \[ b(s\mid r,q)=\frac{b(s)\,P(r\mid s,q)}{\sum_u b(u)\,P(r\mid u,q)}. \]}
+\newcommand{\gaineq}{%
+  \[ G(q)=H(b)-\sum_r P(r\mid q)\,H\bigl(b(\cdot\mid r,q)\bigr). \]}
+
+% These two rows differ only in the label of the next question.
+\newcommand{\branches}[2]{%
+  8.2\,mL & 54.2 & 7.8 & 36.1 & 1.8 & #1 \\
+  82\,mL  &  4.3 & 37.2 & 17.1 & 41.5 & #2 \\}

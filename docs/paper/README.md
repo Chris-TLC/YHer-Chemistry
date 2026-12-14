@@ -2,9 +2,19 @@
 
 [中文技术说明](../pages/paper/YHer-Chemistry-zh.pdf) · [English technical note](../pages/paper/YHer-Chemistry-en.pdf) · [Anonymous pilot results](../PILOT.md)
 
-The December notes cover the v4.1 data filters, one counterfactual run of the engine, and the usability pilot. Both use the same inputs. The figures in the second table are posterior weights, not student ratings.
+The December notes cover the v4.1 item filters, two simulated responses to the same question, and the usability trial. Table 2 reports model weights; Table 3 reports student ratings. The linked evidence is pinned to [the pilot snapshot](https://github.com/Chris-TLC/YHer-Chemistry/tree/aba767b5e99c6cfaf2317d1ddf43fab2a3614217).
 
-The editable sources are [zh.html](brief/zh.html) and [en.html](brief/en.html), with shared [print styles](brief/print.css). From the repository root, run `node docs/paper/brief/print.cjs` with Playwright, Chromium and PingFang SC or Noto Sans CJK SC installed. Set `CHROME_BIN` for a local Chrome executable. Inspect the three A4 pages in each language after changing fonts. No network access is needed for printing.
+## Build the notes
+
+[中文 LaTeX](brief/zh.tex) and [English LaTeX](brief/en.tex) share [the article layout, equations and comparison rows](brief/yher.sty). Both use 11 pt type and US Letter paper, as in the archived report.
+
+From the repository root, with XeLaTeX, `xeCJK`, Fandol fonts and Poppler's `pdfinfo` installed:
+
+```bash
+bash docs/paper/brief/build.sh
+```
+
+The script compiles each document twice in a temporary directory. It updates the [two published PDFs](../pages/paper/) only after both pass the font, overflow and three-page checks. The archived report builds separately.
 
 ## Archive · September 2026
 

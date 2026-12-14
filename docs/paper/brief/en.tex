@@ -1,0 +1,105 @@
+% !TeX program = xelatex
+\documentclass[11pt,letterpaper]{article}
+\usepackage{yher}
+\title{\textbf{YHer Chemistry: Adaptive Item Selection\\and Held-Out Verification}}
+\date{December 2026}
+\hypersetup{pdftitle={YHer Chemistry: Adaptive Item Selection and Held-Out Verification},pdflang={en}}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+\noindent
+YHer Chemistry selects questions on a single high school chemistry topic from Shanghai examination papers. Of 3,329 extracted items, 376 met the criteria for automatic scoring and remained available after review. We describe a failure in which splitting a paper at question numbers removed the measurements needed to solve a titration problem. We then use two simulated responses to the same item to show how a four-state model selects the next question. Ten students tried the software. Their lowest ratings concerned the recommended material. Five later confirmed that revised links opened the intended video episodes. The trial assessed usability; it did not measure learning gains.
+\end{abstract}
+
+\section{Item selection from examination papers}
+\subsection{Extraction and alignment}
+The bank covers 155 sets of papers: 18 entrance examinations, 129 mock examinations and eight other school papers. The extractor reads paragraphs, tables, equations and image references from Word documents. It separates questions from answers and worked solutions, then links each item to earlier records for its options, answer key and topic. For 926 items the bank lists no separate source for the answer. The presence of an answer block alone cannot establish that someone checked the key.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rl@{}}
+\toprule
+Stage & Items & Inclusion criterion \\
+\midrule
+Structured bank & 3,329 & All records in version 4.1 \\
+Usability review & 2,526 & Entry in the R5 review ledger \\
+Review passed & 1,202 & R5 marked the item suitable for use \\
+Trusted alignment & 973 & Reliable link to an earlier record \\
+Rule-based scoring & 399 & Option, numeric or orbital scoring rule \\
+Pilot 04 & 376 & Exclusion of families awaiting review \\
+\bottomrule
+\end{tabular*}
+\caption{Successive filters on the same bank. Each row is a subset of the preceding row.}
+\end{table}
+
+\noindent
+Items that share an earlier record or a normalized stem belong to the same family. The 973 aligned items form 963 families. Withholding 30 families removed 23 scorable items. The remaining 376 include prerequisite questions and items on topics with too few families for a session.
+
+\newpage
+\subsection{Loss of shared context}
+Question 17 of the 2025 Songjiang mock examination asks for the amount of \ferrous{} in a green rust sample. The titration data followed Question 16. Splitting the text at the next question number preserved the answer key but left Question 17 unsolvable.
+
+The original paper specifies that a 25.00\,mL aliquot required 20.00\,mL of 0.0100\,mol/L permanganate. Each mole of permanganate oxidizes five moles of \ferrous{}. The aliquot therefore contains 0.00100\,mol. Scaling to the full 250\,mL gives 0.0100\,mol. \source{core/learning/study_quality.py}{Pilot 04 restores the shared passage} only when the item identifier, text and block structure match the checked record. It withholds Question 15, whose apparatus diagram is missing.
+
+\section{Adaptive diagnosis}
+\subsection{State update and selection rule}
+The knowledge graph connects 135 topics and their prerequisites. For a given topic, the model assigns weights to four states: mastery (M), a prerequisite gap (P), unstable reasoning (C) and non-mastery (U). Let $b(s)$ be the weight of state $s$. A new profile assigns each state a weight of 0.25. For a scored response $r$ to question $q$, the update is
+\updateeq
+\noindent
+The denominator is the predicted probability $P(r\mid q)$ of the response. The \source{engine/selector.py}{selector} evaluates both outcomes, correct and incorrect, for each eligible question. With $H$ denoting entropy in bits, it maximizes the expected reduction in entropy:
+\gaineq
+
+\subsection{Effect of the first response}
+Two simulated sessions used the same bank, clock, initial weights and 30-minute budget. The first question asked for the volume of concentrated sulfuric acid needed to prepare a solution. For M, P, C and U, the \source{engine/mastery.py}{model} set the probabilities of a correct response to 0.90, 0.13, 0.60 and 0.03, respectively. The probabilities of an error are their complements.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rrrrl@{}}
+\toprule
+Response & M & P & C & U & Second question \\
+\midrule
+\branches{Avogadro's constant}{Electron counts in oxygen isotopes}
+\bottomrule
+\end{tabular*}
+\caption{Posterior weights (\%), rounded to one decimal place. The reference volume is 8.2\,mL.}
+\end{table}
+
+\noindent
+With a uniform prior, the posterior weight of M after a correct answer is $0.90/1.66$, or 54.2\%. Entering 82\,mL instead left P and U close in weight and changed the next question. The model observed only an incorrect response. It could not tell whether the respondent had misplaced a decimal point.
+
+\newpage
+\subsection{Stopping and verification}
+A topic needs five independently scorable families; 24 topics qualify. The service reserves two families for verification before assigning diagnostic and practice questions. Diagnosis can end after four direct responses if any state reaches 0.80. Time and item limits also apply. Neither an ungraded exercise nor a video view updates the model.
+
+In the redox replay, four correct answers raised M to 0.838 and ended diagnosis before the nine-question limit. In the iron replay, all four diagnostic answers were also correct. The simulated response to Question 17 gave the amount in the aliquot, omitting the factor of ten. Only one of the two verification answers was correct. The session report shows that count separately from the cumulative model estimate.
+
+\section{Usability trial}
+\subsection{Initial responses}
+Ten volunteers chose a topic on their own computers. All reported starting the software independently and completing a session. Some already had a working environment. We collected no response logs and omitted unrated statements from the summaries.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rrr@{}}
+\toprule
+Statement & Responses & Median & Range \\
+\midrule
+Setup instructions were easy to follow. & 9 & 4 & 4--4 \\
+I knew what to do at each step. & 10 & 4 & 3--5 \\
+The diagnosis matched my own assessment. & 10 & 2.5 & 2--3 \\
+The recommended material was useful. & 10 & 2 & 2--4 \\
+I would use the software again. & 10 & 3 & 2--4 \\
+\bottomrule
+\end{tabular*}
+\caption{Five of nine statements. Ratings range from 1 (strongly disagree) to 5 (strongly agree).}
+\end{table}
+
+\subsection{Follow-up and limitations}
+Eight students rated the material 2 out of 5. One link for iron opened a lesson on sodium. Pilot 03 replaced fixed playlist positions with a content identifier and checks on title and duration. Five returning students confirmed the correct episodes. They watched only the first five seconds to one minute, too little to judge coverage of specific mistakes. They did not repeat the questionnaire.
+
+Pilot 04 restored missing context and accepted equivalent orbital notation. We tested this revision only in software. Across 24 scripted scenarios, 22 sessions finished, six paused and four stopped at closed topics as expected.
+
+The bank favors final-year material and does not filter by grade. Diagnosis excludes generated items. In a \source{docs/paper/source/sections_exp1.tex}{blind comparison}, the author identified about 87\% of items generated from scratch. This measures source recognition by one judge, not item quality. The model lacks calibration on student data. There were no independent teacher judgments or follow-up tests to assess diagnostic accuracy or retention.
+
+\paragraph{Reproduction.} \href{\repo}{\texttt{github.com/Chris-TLC/YHer-Chemistry}}, revision \texttt{aba767b}: \source{data/README.md}{data}, \source{scripts/build_web_replays.py}{replays}, \source{docs/PILOT.md}{pilot results} and \source{docs/TESTING.md}{tests}. The MIT license covers original code; see \source{NOTICE}{NOTICE} for third-party materials.
+\end{document}
