@@ -1,13 +1,40 @@
 """Small persistent JSONL event log with restart-safe idempotency."""
 from __future__ import annotations
 
-import fcntl
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 import threading
 from pathlib import Path
 from typing import Any, Mapping
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
+
+
+@contextmanager
+def _locked(handle, *, writing: bool):
+    if os.name == "nt":
+        # Byte-range locks on the JSONL itself would block unrelated readers.
+        # Lock the same byte in a stable sibling for readers and writers instead.
+        with open(str(handle.name) + ".lock", "a+b") as lock:
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            try:
+                yield
+            finally:
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX if writing else fcntl.LOCK_SH)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
 
 ANCHOR_BYTES = 4096
 
@@ -56,17 +83,13 @@ class JsonlEventLog:
         if not self.path.exists():
             return set()
         with self.path.open("rb") as handle:
-            # fcntl is intentionally POSIX-only: production targets macOS/Linux.
-            fcntl.flock(handle.fileno(), fcntl.LOCK_SH)
-            try:
+            with _locked(handle, writing=False):
                 stat = os.fstat(handle.fileno())
                 self._file_identity = (stat.st_dev, stat.st_ino)
                 known, self._line_count = self._read_tail(handle, 0)
                 self._offset = handle.tell()
                 self._capture_anchors(handle)
                 return known
-            finally:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
     def _read_tail(self, handle, start_line: int) -> tuple[set[str], int]:
         known: set[str] = set()
@@ -131,8 +154,7 @@ class JsonlEventLog:
         with self._lock:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             with self.path.open("a+b") as handle:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-                try:
+                with _locked(handle, writing=True):
                     stat = os.fstat(handle.fileno())
                     identity = (stat.st_dev, stat.st_ino)
                     if not self._generation_matches(handle, identity, stat.st_size):
@@ -156,6 +178,4 @@ class JsonlEventLog:
                     self._offset = handle.tell()
                     self._file_identity = identity
                     self._capture_anchors(handle)
-                finally:
-                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
         return True

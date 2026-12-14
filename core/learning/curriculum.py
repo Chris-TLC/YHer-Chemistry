@@ -11,6 +11,7 @@ from typing import Any, Iterable
 import numpy as np
 
 from engine import recommender
+from .course_videos import Course, TOPIC_COURSES
 
 
 DEFAULT_ASSET = Path(__file__).with_name("assets") / "curriculum_runtime_v1.json"
@@ -48,6 +49,31 @@ class CurriculumRuntime:
             if isinstance(rows, list)
         }
         self._validate_segments()
+        # v1 establishes which BVs belong to signed collections, NOT which
+        # numbered part teaches a topic. Never reuse those part positions.
+        sources = list(payload.get("course_sources") or [])
+        for rows in self._segments_by_node.values():
+            sources.extend(rows)
+        signed_bvs = {s["bv"] for s in sources if self._signed_source(s)}
+        self._references = {
+            node: course for node, course in TOPIC_COURSES.items() if course.bv in signed_bvs
+        }
+        self._courses = {course.key: course for course in self._references.values()}
+        for node in self._segments_by_node:
+            for segment in self.eligible_segments(node):
+                course = _segment_course(segment)
+                self._courses[course.key] = course
+
+    def _signed_source(self, source: dict[str, Any]) -> bool:
+        bv = source.get("bv")
+        entity = source.get("signed_entity")
+        return bool(bv and entity in self._active_entities and (
+            entity == f"bv:{bv}" or (entity.startswith(("series:", "season:"))
+                                     and entity == source.get("season_id"))
+        ))
+
+    def course(self, key: str) -> Course | None:
+        return self._courses.get(key)
 
     @classmethod
     def from_payload(cls, payload: dict[str, Any]) -> "CurriculumRuntime":
@@ -59,22 +85,27 @@ class CurriculumRuntime:
         return cls(value)
 
     def eligible_segments(self, node: str) -> list[dict[str, Any]]:
-        """Return only exact-BV or canonical season/series signed candidates."""
+        """Require a content ID and an explicit topic before scoring a clip."""
         output: list[dict[str, Any]] = []
         seen: set[tuple[str, int]] = set()
         for source in self._segments_by_node.get(str(node), []):
-            entity = canonical_entity(source.get("signed_entity"))
-            if entity not in self._active_entities:
+            if not self._signed_source(source):
                 continue
-            bv = str(source.get("bv") or "").strip()
-            try:
-                p = int(source.get("p") or 1)
-            except (TypeError, ValueError):
+            bv, p, cid = source["bv"], source.get("p"), source.get("cid")
+            title = source.get("part_title") or ""
+            full = source.get("full_video_duration_sec")
+            if (not all(type(v) is int and v > 0 for v in (p, cid, full))
+                    or not node or node not in title or (bv, p) in seen
+                    or source.get("part_degrade_state") != "real_title"):
                 continue
-            if not bv or p < 1 or (bv, p) in seen:
-                continue
+            anchor = _usable_anchor(node, source.get("time_anchor"))
+            if anchor and (anchor.get("cid") != cid or float(anchor["end_sec"]) > full):
+                anchor = None
             row = copy.deepcopy(source)
-            row["bv"], row["p"], row["signed_entity"] = bv, p, entity
+            row["time_anchor"] = anchor
+            row["duration_sec"] = (
+                max(1, int(float(anchor["end_sec"]) - float(anchor["start_sec"]))) if anchor else full
+            )
             output.append(row)
             seen.add((bv, p))
         return output
@@ -91,21 +122,18 @@ class CurriculumRuntime:
         session_id: str,
         action_id: str,
     ) -> dict[str, Any]:
-        candidates = self.eligible_segments(node)
+        reference = self._references.get(node)
         budget_seconds = max(0, int(float(budget.get("rx_minutes") or 0) * 60))
-        engine_candidates = copy.deepcopy(candidates)
-        for segment in engine_candidates:
-            full_duration = max(1, int(segment.get("duration_sec") or 1))
-            segment["full_video_duration_sec"] = full_duration
-            if (
-                budget_seconds > 0
-                and full_duration > budget_seconds
-                and _usable_anchor(str(node), segment.get("time_anchor")) is None
-            ):
-                # Video-level recommendation: allocate the first N minutes and
-                # disclose the complete duration; no synthetic timestamp/deep link.
-                segment["duration_sec"] = budget_seconds
-                segment["watch_scope"] = "from_start_within_session_budget"
+        # A budget limits what can be scheduled. It says nothing about when
+        # the relevant material starts. Filter *before* computing the top K.
+        engine_candidates = [row for row in self.eligible_segments(node)
+                             if row["duration_sec"] <= budget_seconds]
+        if not engine_candidates:
+            return {
+                "recommendations": [], "bindings": {}, "rec_served": None,
+                "warnings": [], "status": "no_segment",
+                "video_reference": reference.public_reference() if reference else None,
+            }
         runtime_map = copy.deepcopy(self.track_map)
         for segment in engine_candidates:
             entity = segment["signed_entity"]
@@ -145,39 +173,21 @@ class CurriculumRuntime:
         bindings: dict[str, dict[str, Any]] = {}
         for served in result["recommendations"]:
             source = by_key[(str(served["bv"]), int(served["p"]))]
-            anchor = _usable_anchor(str(node), source.get("time_anchor"))
-            start = int(float(anchor["start_sec"])) if anchor else None
-            url = _bilibili_url(source["bv"], source["p"], start)
+            course = _segment_course(source)
+            url = course.path
             rec_id = str(served["rec_id"])
-            duration = (
-                max(1, int(float(anchor["end_sec"]) - float(anchor["start_sec"])))
-                if anchor
-                else max(1, int(source.get("duration_sec") or 1))
-            )
-            full_duration = max(
-                duration, int(source.get("full_video_duration_sec") or duration)
-            )
-            completion = str(
-                source.get("completion_criterion")
-                or "能独立复述步骤并完成同考点变式"
-            )
-            if source.get("watch_scope") == "from_start_within_session_budget":
-                completion = (
-                    f"先从开头观看本次分配的 {duration // 60} 分钟，写下前段的关键变量与因果关系；"
-                    f"完整视频标准：{completion}"
-                )
             public.append(
                 {
                     "rec_id": rec_id,
                     "title": str(served.get("part_title") or source.get("video_title") or "观看讲解"),
-                    "duration_seconds": duration,
-                    "full_video_duration_seconds": full_duration,
+                    "duration_seconds": source["duration_sec"],
+                    "full_video_duration_seconds": course.seconds,
                     "value": str(source.get("value") or "针对本次诊断证据补齐这一考点"),
-                    "completion_criterion": completion,
+                    "completion_criterion": str(source.get("completion_criterion") or ""),
                     "url": url,
                     "reason": str(served.get("reason") or ""),
-                    "has_time_anchor": anchor is not None,
-                    "watch_scope": source.get("watch_scope") or "full_video",
+                    "has_time_anchor": course.start is not None,
+                    "watch_scope": "anchored_clip" if course.start is not None else "full_video",
                 }
             )
             bindings[rec_id] = {
@@ -261,6 +271,9 @@ def _is_organic_node(node: str) -> bool:
     return any(marker in value for marker in _ORGANIC_MARKERS)
 
 
-def _bilibili_url(bv: str, p: int, start: int | None) -> str:
-    url = f"https://www.bilibili.com/video/{bv}?p={int(p)}"
-    return f"{url}&t={start}" if start is not None else url
+def _segment_course(source: dict[str, Any]) -> Course:
+    anchor = source.get("time_anchor")
+    return Course(
+        source["bv"], source["cid"], source["part_title"], source["full_video_duration_sec"],
+        int(float(anchor["start_sec"])) if anchor else None,
+    )

@@ -5,15 +5,18 @@ from __future__ import annotations
 import subprocess
 import time
 from datetime import datetime, timezone
+from html import escape
 from pathlib import Path
 from typing import Callable
 
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from adapters.store import LocalJsonStore
 from apps.security import RequestGuardMiddleware
 from core.learning.curriculum import CurriculumRuntime
+from core.learning.course_videos import checked_url
 from core.learning.explanations import environment_learning_adapters
 from core.learning.item_catalog import ItemCatalog
 from core.learning.session_service import SessionError, SessionService
@@ -60,6 +63,7 @@ def create_app(
         explanation_provider=explanation_provider,
         curriculum=curriculum,
     )
+    catalog = service.catalog
     started_at = datetime.fromtimestamp(float(clock()), timezone.utc).isoformat()
     git_identity = _git_identity()
     app = FastAPI(title="YHer Chemistry Demo", version="2.0.0")
@@ -102,6 +106,29 @@ def create_app(
             "default_node": "氧化还原反应",
             "synthetic": False,
         }
+
+    @app.get("/api/demo/courses/{key}")
+    def open_course(key: str):
+        # Never accept a destination or a BV from the client. Resolve only on
+        # demand, outside session locks, and do not cache a numbered redirect.
+        course = curriculum.course(key) if isinstance(curriculum, CurriculumRuntime) else None
+        if not course:
+            raise HTTPException(status_code=404, detail="unknown_course")
+        headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+        url = checked_url(course)
+        if not url:
+            return HTMLResponse(
+                '<!doctype html><html lang="zh-CN"><meta charset="utf-8">'
+                '<meta name="viewport" content="width=device-width,initial-scale=1">'
+                '<link rel="stylesheet" href="/app.css"><link rel="icon" href="data:,">'
+                '<title>课后选看 · YHer Chemistry</title><main class="course-unavailable">'
+                '<p class="eyebrow">YHer Chemistry · 课后选看</p><h2>暂时无法核对分集</h2>'
+                '<p>为避免打开错误的课程，已停止跳转。可以复制下面的标题，在 B 站搜索。</p>'
+                f'<p class="example">{escape(course.title)}</p>'
+                '<p>也可以关闭此页，回到原页面继续练习。</p></main></html>',
+                status_code=503, headers=headers,
+            )
+        return RedirectResponse(url, status_code=302, headers=headers)
 
     @app.post("/api/demo/sessions", status_code=201)
     def start_session(request: StartSessionRequest):
@@ -182,7 +209,11 @@ def create_app(
     def resume(session_id: str):
         try:
             view = service.resume_session(session_id)
-            return {**view, "assignment": service.next_assignment(session_id)}
+            step = service.next_assignment(session_id)
+            # Checkpoints, budget stops and reports are not question payloads.
+            if "assignment_id" not in step:
+                return {**view, **step}
+            return {**view, "assignment": step}
         except SessionError as exc:
             raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
@@ -195,6 +226,10 @@ def create_app(
 
 
 def _git_identity() -> dict[str, str]:
+    # The pilot archive has no Git metadata. Avoid prompting macOS users to install Git.
+    if not (REPO_ROOT / ".git").exists():
+        return {"sha": "unknown", "branch": "unknown"}
+
     def run(*args: str) -> str:
         try:
             return subprocess.run(

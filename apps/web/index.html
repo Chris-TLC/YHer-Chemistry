@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#0b0b0c">
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="vendor/katex/katex.min.css">
@@ -11,18 +11,30 @@
   <script defer src="vendor/katex/katex.min.js"></script>
   <script defer src="vendor/katex/contrib/mhchem.min.js"></script>
   <script defer src="rir_renderer.js"></script>
+  <script defer src="study_text.js"></script>
   <script defer src="app.js"></script>
-  <title>YHer 化学</title>
+  <title>YHer Chemistry · 知识点诊断</title>
 </head>
 <body>
   <a class="skip-link" href="#app-main">跳到主要内容</a>
 
   <div class="app-shell">
     <header class="product-header">
-      <div>
-        <h1>YHer 化学</h1>
-        <p>上海高中化学</p>
+      <h1>
+        <svg class="logo" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path d="M6 7 16 15 26 7M16 15v11" stroke="currentColor" stroke-width="2.3"/>
+          <g fill="currentColor"><circle cx="6" cy="7" r="4"/><circle cx="26" cy="7" r="4"/>
+            <circle cx="16" cy="15" r="4.7"/><circle cx="16" cy="26" r="3.6"/></g>
+        </svg>
+        YHer <span>Chemistry</span>
+      </h1>
+      <div class="local-note" id="local-note">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="13" rx="2"/><path d="M1 20h22"/></svg>
+        本机学习
       </div>
+      <button id="pause-button" class="button quiet compact" type="button" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke-width="3"/></svg>稍后继续
+      </button>
       <div id="synthetic-marker" class="synthetic-marker" hidden>SYNTHETIC_DEMO</div>
     </header>
 
@@ -34,81 +46,93 @@
 
     <main id="app-main" tabindex="-1">
       <section id="setup-view" class="view" aria-labelledby="setup-title">
-        <div class="view-heading">
-          <h2 id="setup-title">开始本次学习</h2>
-          <p>选择范围与时间</p>
-        </div>
-
-        <section id="resume-panel" class="resume-panel" aria-labelledby="resume-title" hidden>
+        <div class="setup-intro">
           <div>
-            <h3 id="resume-title">有一段未完成的学习</h3>
-            <p>可以从服务端保存的位置继续。</p>
+            <p class="eyebrow">上海高中化学</p>
+            <h2 id="setup-title">知识点诊断</h2>
+            <p>先做几道题，再看讲解，用新题验证。</p>
           </div>
-          <div class="button-row">
-            <button id="resume-button" class="button secondary" type="button">恢复进度</button>
-            <button id="discard-button" class="button quiet" type="button">开始新会话</button>
-          </div>
-        </section>
+          <img src="benzene.png" class="molecule" alt="" width="1060" height="680">
+        </div>
+        <div class="setup-controls">
+          <section id="resume-panel" class="resume-panel" aria-labelledby="resume-title" hidden>
+            <div>
+              <h3 id="resume-title">上次学习还没完成</h3>
+              <p>可以从上次提交的位置继续。</p>
+            </div>
+            <div class="button-row">
+              <button id="resume-button" class="button secondary" type="button">恢复进度</button>
+              <button id="discard-button" class="button quiet" type="button">重新开始</button>
+            </div>
+          </section>
 
-        <form id="setup-form" class="setup-form" novalidate>
-          <div class="field">
-            <label for="user-id">学习档案编号</label>
-            <input id="user-id" name="user_id" type="text" autocomplete="username" maxlength="64" required>
-          </div>
-
-          <div class="field-grid">
+          <form id="setup-form" class="setup-form" novalidate>
             <div class="field">
-              <label for="grade-select">年级</label>
-              <select id="grade-select" name="grade" required>
-                <option value="高一">高一</option>
-                <option value="高二" selected>高二</option>
-                <option value="高三">高三</option>
+              <label for="node-select">知识点</label>
+              <select id="node-select" name="node" required>
+                <option value="氧化还原反应" selected>氧化还原反应</option>
               </select>
+              <p id="node-notice" class="field-note" aria-live="polite" hidden></p>
             </div>
-            <div class="field">
-              <label for="purpose-select">学习目的</label>
-              <select id="purpose-select" name="learning_purpose" required>
-                <option value="薄弱突破" selected>薄弱突破</option>
-                <option value="预习新课">预习新课</option>
-                <option value="巩固复习">巩固复习</option>
-                <option value="考前冲刺">考前冲刺</option>
-                <option value="错题重做">错题重做</option>
-              </select>
+
+            <div class="field-grid">
+              <div class="field">
+                <label for="grade-select">年级</label>
+                <select id="grade-select" name="grade" aria-describedby="grade-note" required>
+                  <option value="高一">高一</option>
+                  <option value="高二" selected>高二</option>
+                  <option value="高三">高三</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="purpose-select">学习目的</label>
+                <select id="purpose-select" name="learning_purpose" required>
+                  <option value="薄弱突破" selected>薄弱突破</option>
+                  <option value="预习新课">预习新课</option>
+                  <option value="巩固复习">巩固复习</option>
+                  <option value="考前冲刺">考前冲刺</option>
+                  <option value="错题重做">错题重做</option>
+                </select>
+              </div>
             </div>
-          </div>
 
-          <div class="field">
-            <label for="node-select">知识点</label>
-            <select id="node-select" name="node" required>
-              <option value="氧化还原反应" selected>氧化还原反应</option>
-            </select>
-            <p id="node-notice" class="field-note" aria-live="polite" hidden></p>
-          </div>
+            <p id="grade-note" class="field-note">题目以高三复习为主，目前不按年级筛题。</p>
 
-          <fieldset class="budget-fieldset">
-            <legend>时间档</legend>
-            <div class="segmented-control" role="radiogroup" aria-label="选择学习时间">
-              <label>
-                <input type="radio" name="budget_tier" value="30min" checked>
-                <span>30 分钟</span>
-              </label>
-              <label>
-                <input type="radio" name="budget_tier" value="1h">
-                <span>60 分钟</span>
-              </label>
-              <label>
-                <input type="radio" name="budget_tier" value="2h">
-                <span>120 分钟</span>
-              </label>
-            </div>
-          </fieldset>
+            <fieldset class="budget-fieldset">
+              <legend>可用时间</legend>
+              <div class="segmented-control" role="radiogroup" aria-label="选择学习时间">
+                <label>
+                  <input type="radio" name="budget_tier" value="30min" checked>
+                  <span>30 分钟</span>
+                </label>
+                <label>
+                  <input type="radio" name="budget_tier" value="1h">
+                  <span>60 分钟</span>
+                </label>
+                <label>
+                  <input type="radio" name="budget_tier" value="2h">
+                  <span>120 分钟</span>
+                </label>
+              </div>
+            </fieldset>
 
-          <p id="setup-error" class="inline-error" role="alert" hidden></p>
-          <button id="start-button" class="button primary" type="submit">开始诊断</button>
-        </form>
+            <p id="setup-error" class="inline-error" role="alert" hidden></p>
+            <button id="start-button" class="button primary" type="submit">开始诊断</button>
+            <details class="profile" id="profile">
+              <summary>本机档案</summary>
+              <div class="field">
+                <label for="user-id">学习档案编号</label>
+                <input id="user-id" name="user_id" type="text" autocomplete="off" maxlength="64" pattern="[a-zA-Z0-9_\-]+" required aria-describedby="profile-note">
+                <p class="field-note" id="profile-note">编号已自动生成，保留即可。换人使用时，可换一个编号。记录只保存在这台电脑上。</p>
+              </div>
+            </details>
+          </form>
+        </div>
       </section>
 
-      <section id="session-view" class="view" aria-labelledby="stage-title" hidden>
+      <aside id="study-rail" hidden>
+        <p class="eyebrow">本次学习</p>
+        <h2 id="current-topic"></h2>
         <nav class="stage-nav" aria-label="学习阶段">
           <ol>
             <li data-stage="diagnostic"><span>1</span><b>诊断</b></li>
@@ -118,18 +142,13 @@
           </ol>
         </nav>
 
+        <span id="server-timing"></span>
+      </aside>
+      <section id="session-view" class="view" aria-labelledby="stage-title" hidden>
         <div class="server-progress" aria-live="polite">
-          <div>
-            <span id="phase-progress-label"></span>
-            <span id="server-timing"></span>
-          </div>
-          <progress id="phase-progress" max="1" value="0" hidden></progress>
+          <span id="phase-progress-label"></span>
+          <progress id="phase-progress" max="1" value="0" aria-label="本阶段作答进度" hidden></progress>
         </div>
-
-        <div class="session-actions">
-          <button id="pause-button" class="button quiet compact" type="button">稍后继续</button>
-        </div>
-
         <div class="view-heading stage-heading">
           <h2 id="stage-title">诊断</h2>
           <p id="stage-subtitle"></p>
@@ -144,11 +163,15 @@
 
           <form id="answer-form" class="answer-form" novalidate>
             <fieldset id="answer-fieldset">
-              <legend id="answer-legend">你的作答</legend>
-              <div id="answer-options" class="answer-options" role="radiogroup" aria-labelledby="answer-legend"></div>
+              <legend id="answer-legend" class="sr-only">你的作答</legend>
+              <div id="choice-mode" hidden>
+                <span id="choice-label">可选一项或多项</span>
+                <span id="choice-count" aria-live="polite"></span>
+              </div>
+              <div id="answer-options" class="answer-options" role="group" aria-labelledby="answer-legend choice-label"></div>
               <div id="free-answer-field" class="field" hidden>
                 <label id="free-answer-label" for="free-answer">你的答案</label>
-                <textarea id="free-answer" name="answer" rows="5" autocomplete="off" spellcheck="false"></textarea>
+                <textarea id="free-answer" name="answer" rows="3" autocomplete="off" spellcheck="false"></textarea>
               </div>
             </fieldset>
             <p id="answer-error" class="inline-error" role="alert" hidden></p>
@@ -172,24 +195,26 @@
       <section id="report-view" class="view" aria-labelledby="report-title" hidden>
         <div class="view-heading">
           <h2 id="report-title">本次复盘</h2>
-          <p id="report-state"></p>
+          <p id="report-outcome"></p>
         </div>
-
-        <section class="card report-summary" aria-label="学习结论">
-          <div id="report-outcome" class="report-outcome"></div>
-          <dl id="report-metrics" class="report-metrics"></dl>
-        </section>
-
-        <section id="belief-section" class="belief-section" aria-labelledby="belief-title" hidden>
-          <h3 id="belief-title">当前画像</h3>
-          <div id="belief-list" class="belief-list"></div>
-        </section>
-
-        <section id="report-guidance" class="report-guidance" aria-labelledby="report-guidance-title" hidden>
-          <h3 id="report-guidance-title">下一步</h3>
+        <section id="report-guidance" aria-labelledby="report-guidance-title" hidden>
+          <h3 id="report-guidance-title">接下来怎么练</h3>
           <div id="report-guidance-content"></div>
         </section>
-
+        <section id="question-review" hidden aria-label="逐题核对"></section>
+        <section id="review-section" hidden aria-label="复习时间">
+          <h3>复习安排</h3>
+          <dl id="review-dates"></dl>
+        </section>
+        <details id="profile-estimate" hidden>
+          <summary>累计模型估计</summary>
+          <p class="field-note">根据本机历次作答估算，样本少时波动较大。只供参考，不作为本轮成绩。</p>
+          <dl id="report-metrics" class="report-metrics"></dl>
+          <section id="belief-section" class="belief-section" aria-labelledby="belief-title" hidden>
+            <h3 id="belief-title">四种状态的相对权重</h3>
+            <div id="belief-list" class="belief-list"></div>
+          </section>
+        </details>
         <section id="report-empty" class="empty-state" hidden>
           <h3>证据仍不足</h3>
           <p>本次结果暂不生成数值估计。</p>

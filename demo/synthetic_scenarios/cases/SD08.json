@@ -16,7 +16,7 @@
       "synthetic": true,
       "episode_id": "SD08-E1",
       "node": "同分异构体",
-      "expected_availability": "open",
+      "expected_availability": "closed",
       "watch": "skip"
     }
   ],

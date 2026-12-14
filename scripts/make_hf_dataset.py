@@ -1,134 +1,117 @@
 #!/usr/bin/env python3
-"""构建公开数据集(HF 镜像 + 仓库内样例),确定性 seed 可复现。
-
-用法:
-  python3 scripts/make_hf_dataset.py --sample-only            # 只生成 samples/(55 题)
-  python3 scripts/make_hf_dataset.py --build samples          # 生成 samples/ + hf_export/
-  python3 scripts/make_hf_dataset.py --push Chris-TLC/yher-chemistry-question-bank   # 需要 HF token
-
-字段口径与 data/README.md 一致。样例抽取规则:
-  sha256(item_id) 前 4 位为偶数 → 进样例(约 50%),再加 R5 serve 过滤,直到 55 题。
-"""
+"""Build a local v4.1 mirror without touching the official bank or an old export."""
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
 from pathlib import Path
+import shutil
+import sys
 
 REPO = Path(__file__).resolve().parents[1]
-V4 = REPO / "data" / "item_bank" / "v4" / "chemistry_v4_3329.jsonl"
-R5 = REPO / "data" / "item_bank" / "v4" / "usability_r5_v1.jsonl"
-KG = REPO / "data" / "knowledge_graph_150_enriched.jsonl"
-SAMPLE_DIR = REPO / "data" / "samples"
-HF_EXPORT = REPO / "data" / "hf_export"
-SAMPLE_TARGET = 55
-SAMPLE_SEED_TAG = "yher-public-v1"          # 变更任何一项→解析该值变化,样例即变,不要改
+sys.path.insert(0, str(REPO))
+from core.data.item_bank_v4 import V4_MANIFEST, V4_USABILITY_R5
+
+KG = REPO / 'data/knowledge_graph_150_enriched.jsonl'
+CARD = REPO / 'docs/hf_dataset_card.md'
+BLOCKS = ('stem_blocks', 'analysis_blocks', 'answer_blocks_effective')
+SAMPLE_SEED_TAG = 'yher-public-v1'
 
 
-def load_jsonl(path: Path):
-    with path.open(encoding="utf-8") as f:
-        for line in f:
-            if line.strip():
-                yield json.loads(line)
+def read_rows(path):
+    with path.open(encoding='utf8') as stream:
+        return [json.loads(line) for line in stream if line.strip()]
 
 
-def _hash(item_id: str) -> str:
-    return hashlib.sha256(f"{SAMPLE_SEED_TAG}|{item_id}".encode()).hexdigest()
+def write_rows(path, rows):
+    path.parent.mkdir(exist_ok=True, parents=True)
+    with path.open('x', encoding='utf8', newline='\n') as stream:
+        for row in rows:
+            stream.write(json.dumps(row, ensure_ascii=False) + '\n')
 
 
-def r5_lookup() -> dict[str, dict]:
-    return {row["item_id"]: row for row in load_jsonl(R5)}
+def pick_sample(rows):
+    serve = [r for r in rows if r['r5_serve']]
+    def parity(row):
+        key = f"{SAMPLE_SEED_TAG}|{row['item_id']}".encode()
+        return hashlib.sha256(key).digest()[0] % 2
+    return sorted(serve, key=parity)[:55]
 
 
-def iter_v4():
-    yield from load_jsonl(V4)
+def write_parquet(folder, config, rows):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    # The first record omits optional fields. Infer across ALL rows, column-wise.
+    columns = {}
+    for name in sorted(set().union(*(r.keys() for r in rows))):
+        values = [r.get(name) for r in rows]
+        if name in BLOCKS:
+            values = [json.dumps(x, ensure_ascii=False) if x is not None else None for x in values]
+        columns[name] = values
+    out = folder / config / 'train-00000-of-00001.parquet'
+    out.parent.mkdir()
+    pq.write_table(pa.table(columns), out, compression='zstd')
+    table = pq.read_table(out)
+    if table.num_rows != len(rows) or set(table.column_names) != set(columns):
+        raise ValueError(f'{config}: incomplete export')
+    for name in ('item_id', 'node_id', 'r5_serve', *BLOCKS):
+        if name in columns and columns[name] != table.column(name).to_pylist():
+            raise ValueError(f'{config}: {name} differs after conversion')
 
 
-def build_records(r5: dict[str, dict]):
-    """生成记录字典 (item_id → {题对象 + r5 状态})。"""
-    for row in iter_v4():
-        rec = dict(row)
-        rec["r5"] = r5.get(row["item_id"], {})
-        yield rec
-
-
-def pick_sample(records, r5: dict[str, dict]) -> list[dict]:
-    serve = [r for r in records if r["r5"].get("r5_serve")]
-    chosen = [r for r in serve if int(_hash(r["item_id"])[:2], 16) % 2 == 0][:SAMPLE_TARGET]
-    if len(chosen) < SAMPLE_TARGET:                      # 不足则放宽条件补足
-        rest = [r for r in serve if r not in chosen]
-        chosen += rest[: SAMPLE_TARGET - len(chosen)]
-    return chosen
-
-
-def write_samples():
-    SAMPLE_DIR.mkdir(parents=True, exist_ok=True)
-    r5 = r5_lookup()
-    records = list(build_records(r5))
-    sample = pick_sample(records, r5)
-    with (SAMPLE_DIR / "sample_55.jsonl").open("w", encoding="utf-8") as f:
-        for r in sample:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    with (SAMPLE_DIR / "README.md").open("w", encoding="utf-8") as f:
-        f.write(f"""# Sample (55 items)
-
-从 R5 白名单(1202 题)抽取的可读样例,每个 item 完整包含题面/解析/答案/评分细则/KG 节点关联。
-抽取规则固定:`yher-public-v1|item_id` 的 sha256 前两位十六进制为偶数;50% 命中率直到满 55。
-
-字段口径:data/README.md。全量数据见本仓库 `data/item_bank/` 与 Hugging Face 数据集镜像。
-""")
-    print(f"samples written: {len(sample)} -> {SAMPLE_DIR}")
-
-
-def build_export():
-    HF_EXPORT.mkdir(parents=True, exist_ok=True)
-    r5 = r5_lookup()
-    kg = list(load_jsonl(KG))
-    out = []
-    for r in build_records(r5):
-        # 平整化一点:保留原始对象,附加 r5_serve/r5_reason
-        r["r5_serve"] = r["r5"].get("r5_serve", False)
-        r["r5_reason"] = r["r5"].get("r5_block_reason", "")
-        del r["r5"]
-        out.append(r)
-    with (HF_EXPORT / "chemistry_items_v4.jsonl").open("w", encoding="utf-8") as f:
-        for r in out:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    with (HF_EXPORT / "knowledge_graph.jsonl").open("w", encoding="utf-8") as f:
-        for r in kg:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    print(f"export written: {len(out)} items + {len(kg)} KG nodes -> {HF_EXPORT}")
-
-
-def push_hf(dataset_id: str):
-    # Push as two separate configs (items_v4 / knowledge_graph), NOT as two splits of
-    # one config: the two sources have different schemas, and the HF viewer cannot
-    # render mixed-schema splits (it fails with CastError).
-    from datasets import Dataset
-    items = [json.loads(line) for line in (HF_EXPORT / "chemistry_items_v4.jsonl").open(encoding="utf-8")]
-    kg = [json.loads(line) for line in (HF_EXPORT / "knowledge_graph.jsonl").open(encoding="utf-8")]
-    ds = Dataset.from_list(items)
-    ds.push_to_hub(dataset_id, config_name="items_v4")
-    kds = Dataset.from_list(kg)
-    kds.push_to_hub(dataset_id, config_name="knowledge_graph")
-    print(f"pushed to hf: {dataset_id} (configs: items_v4, knowledge_graph)")
+def build_export(folder, *, sample_only=False):
+    folder = Path(folder).resolve()
+    if folder.is_relative_to(REPO/'data') or (folder.exists() and any(folder.iterdir())):
+        raise ValueError('Choose a new, empty output folder outside data/.')
+    items = read_rows(V4_MANIFEST)
+    kg = read_rows(KG)
+    ledger = read_rows(V4_USABILITY_R5)
+    r5 = {row['item_id']: row for row in ledger}
+    ids = {r['item_id'] for r in items}
+    if len(r5) != len(ledger) or len(ids) != len(items) or not r5.keys() <= ids:
+        raise ValueError('Duplicate identifiers or orphaned ledger rows')
+    for item in items:
+        status = r5.get(item['item_id'], {})
+        item['r5_serve'] = status.get('r5_serve') is True
+        item['r5_reason'] = status.get('r5_block_reason') or ''
+    counts = dict(items_v4=len(items), knowledge_graph=len(kg), ledger=len(ledger),
+                  r5=sum(r['r5_serve'] for r in items))
+    if tuple(counts.values()) != (3329, 135, 2526, 1202):
+        raise ValueError(f'Review updated counts before release: {counts}')
+    write_rows(folder/'data/samples/sample_55.jsonl', pick_sample(items))
+    if sample_only:
+        return
+    write_rows(folder/'data/chemistry_v4_1_3329.jsonl', items)
+    write_rows(folder/'data/knowledge_graph.jsonl', kg)
+    write_rows(folder/'data/usability_r5_v1.jsonl', ledger)
+    write_parquet(folder, 'items_v4', items)
+    write_parquet(folder, 'knowledge_graph', kg)
+    shutil.copyfile(CARD, folder/'README.md')
+    hashes = {p.relative_to(folder).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+              for p in sorted(folder.rglob('*')) if p.is_file()}
+    manifest = {'source': V4_MANIFEST.name, 'counts': counts, 'sha256': hashes}
+    (folder/'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n', encoding='utf8')
+    print(counts, folder)
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--sample-only", action="store_true")
-    ap.add_argument("--build", action="store_true")
-    ap.add_argument("--push", metavar="dataset-id")
-    args = ap.parse_args()
-    write_samples()
-    if args.push:
-        build_export()
-        push_hf(args.push)
-    elif args.build or args.sample_only:
-        if args.build:
-            build_export()
+    args = argparse.ArgumentParser(description=__doc__)
+    mode = args.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--sample-only', action='store_true')
+    mode.add_argument('--build', action='store_true')
+    mode.add_argument('--push', metavar='DATASET_ID', help='Build and upload after rights review')
+    args.add_argument('--output', type=Path, default=REPO/'dist/hf-v4.1')
+    args.add_argument('--rights-reviewed', action='store_true')
+    options = args.parse_args()
+    if options.push and not options.rights_reviewed:
+        args.error('Review third-party redistribution permissions before using --push --rights-reviewed.')
+    build_export(options.output, sample_only=options.sample_only)
+    if options.push:
+        from huggingface_hub import HfApi
+        HfApi().upload_folder(repo_id=options.push, repo_type='dataset', folder_path=str(options.output),
+                              commit_message='Publish v4.1 with separate item and graph configurations')
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

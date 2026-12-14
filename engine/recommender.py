@@ -422,13 +422,10 @@ def _build_reason(segment: Dict, comp: Dict, budget_left_min: int) -> str:
     parts: List[str] = []
     tname = TRACK_DISPLAY.get(comp["track_id"], comp["track_id"])
     if comp.get("crossed"):
-        parts.append(f"你这个点还没打牢，先回「{tname}」把这节看了再往下——冲刺题做了也白做。")
-    st = comp.get("state")
-    if st and st not in ("M", "nonM"):
-        parts.append(f"诊断显示你在这个点卡在「{st}」。")
-    sn, so = segment.get("season_name"), segment.get("season_order")
-    if sn and so is not None:
-        parts.append(f"去《{sn}》第{so}讲。")
+        parts.append(f"可先看「{tname}」中的相关讲解。")
+    # season_order is the video's position in a collection, not a lesson number.
+    if segment.get("season_name"):
+        parts.append(f"来自《{segment['season_name']}》。")
     dur_min = round((segment.get("duration_sec") or 0) / 60)
     parts.append(f"这段约{dur_min}分钟，今天还剩约{budget_left_min}分钟。")
     return "".join(parts)

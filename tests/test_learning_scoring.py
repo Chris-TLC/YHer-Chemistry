@@ -202,3 +202,15 @@ def test_non_finite_llm_confidence_is_deferred():
 
     assert result.status == "deferred"
     assert result.update_allowed is False
+
+@pytest.mark.parametrize('text, accepted', [
+    ('8.2', True), ('8.2 mL', True), ('8.2ml', True), ('8.2 L', False),
+    ('82 mL', False), ('8.2 mol', False), ('8.2 mg', False),
+])
+def test_accept_only_the_unit_already_printed_after_a_single_blank(text, accepted):
+    from dataclasses import replace
+    item = replace(_item(mode='numeric', answers=('8.2',)), stem_text='需要98%的硫酸_____mL(结果保留一位小数)。')
+    assert score_item(item, text).correct is accepted
+    if text == '8.2 mL':
+        for stem in ['请换算 100 mL。', '____mL、____mol', '浓度为____mol/L', '____mL/min']:
+            assert not score_item(replace(item, stem_text=stem), text).correct

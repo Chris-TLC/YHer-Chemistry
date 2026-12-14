@@ -95,7 +95,7 @@ def replay_suite(scenario_root: Path, output_dir: Path) -> dict[str, Any]:
     output.mkdir(parents=True, exist_ok=True)
 
     manifest, scenarios = load_suite(root)
-    catalog = ItemCatalog.from_default_data()
+    catalog = ItemCatalog.from_default_data().for_study()
     matrix = validate_suite(manifest, scenarios, catalog=catalog)
     curriculum = CurriculumRuntime.from_default_asset()
     store = SyntheticJsonStore(output / "store")

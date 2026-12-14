@@ -312,6 +312,12 @@ def _authoritative_projection(
     return {
         "title": f"{anchor_node}标准解复盘",
         "diagnosis": _diagnosis_text(_result_summary(context), source),
+        # Reuse the same reviewed facts for the student reader. No need for
+        # clients to parse the legacy prose or duplicate steps from causal_chain.
+        "example": {
+            "topic": anchor_node, "source": source, "prompt": question,
+            "steps": steps, "conclusion": answers, "counts": summary,
+        },
         "worked_example": "\n".join(worked_parts),
         "causal_chain": selected_steps or steps,
         "exam_strategy": selected_strategies or list(_SAFE_EXAM_STRATEGIES),

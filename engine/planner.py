@@ -112,9 +112,9 @@ def explain_plan(budget: Dict) -> str:
     """Print the schedule and its rationale to the student (line 200, explicitly requested by the user). Numbers are generated live from the budget table."""
     if budget["mode"] == "shallow":
         return (f"你今天有约 30 分钟：先用 {budget['diagnostic_items']} 道题快速定位"
-                f"「哪些点掌握了、哪些还没」，看 1 段视频补最弱的，再 "
+                f"「哪些点掌握了、哪些还没」，对照讲解练习，再 "
                 f"{budget['retest_items']} 题确认。时间有限，今天只做快速定位、不深挖病因。")
     return (f"你今天有这些时间：约 {budget['diagnostic_minutes']} 分钟定位问题（{budget['diagnostic_items']} 题），"
-            f"{budget['rx_minutes']} 分钟看 {budget['rx_segments']} 段视频，"
+            f"{budget['rx_minutes']} 分钟看讲解、做练习，"
             f"{int(budget['retest_items']*0.6)+1} 分钟证明补上了（{budget['retest_items']} 题），"
             f"剩下 {budget['buffer_minutes']} 分钟是缓冲。")

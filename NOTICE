@@ -1,0 +1,19 @@
+YHer Chemistry
+
+The MIT license covers the project's original software and processing scripts.
+Third-party libraries retain their own licenses, including KaTeX (see
+apps/web/vendor/katex/LICENSE).
+
+The question bank contains structured material from Shanghai chemistry exams,
+mock exams and school papers. Rights in source questions, diagrams, solutions,
+annotations from third parties and other underlying works remain with their
+respective holders. The 55 sample questions are drawn from the same sources.
+No blanket permission to redistribute or relicense such material is implied.
+
+Resources include links and references to educational videos by 一化儿
+(Yihuier / Jiege) on Bilibili. The original videos, subtitles and teaching
+materials are not covered by this software license. Historic prompts and
+templates refer to these materials. No endorsement is implied.
+
+For corrections or rights questions, please contact the project maintainer
+through GitHub Issues with the relevant source or item identifier.

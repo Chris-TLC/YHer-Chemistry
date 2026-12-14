@@ -11,12 +11,14 @@ from typing import Any, Callable, Mapping
 from engine.mastery import sanitize_llm_likelihood
 
 from .item_catalog import CatalogItem
+from .study_quality import pending_reason
 
 
 _NUMBER = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
 _SCALAR_RE = re.compile(
-    rf"^\s*(?P<value>{_NUMBER})\s*(?P<unit>%|[A-Za-z°℃一-鿿][A-Za-z0-9一-鿿°℃·⋅*/^().\-]*)?\s*$"
+    rf"^\s*(?P<value>{_NUMBER})\s*(?P<unit>%|[A-Za-z°℃][A-Za-z0-9°℃·⋅*/^().\-]*)?\s*$"
 )
+_ORBITAL = re.compile(r"(?:[1-7][spdf]\^?[1-9][0-9]?\s*){1,16}")
 _MCQ_PREFIX_RE = re.compile(r"^(?:答案\s*[:：]?|选择\s*[:：]?|选\s*[:：]?)", re.IGNORECASE)
 
 
@@ -61,13 +63,21 @@ def parse_scalar_answer(value: Any) -> ParsedScalar | None:
         return None
     normalized = unicodedata.normalize("NFKC", str(value))
     match = _SCALAR_RE.fullmatch(normalized)
-    if not match:
+    if not match or re.match(r"[spdf]\^?\d", match.group("unit") or ""):
         return None
     number = float(match.group("value"))
     if not math.isfinite(number):
         return None
     unit = _normalize_unit(match.group("unit"))
     return ParsedScalar(number, unit)
+
+
+def normalize_orbitals(value: str) -> str | None:
+    """Only typography may vary; preserve the orbital sequence and occupations."""
+    text = unicodedata.normalize("NFKC", value).strip()
+    if not _ORBITAL.fullmatch(text):
+        return None
+    return re.sub(r"[\s^]", "", text)
 
 
 def normalize_mcq(value: Any) -> str | None:
@@ -90,6 +100,8 @@ def score_item(
     llm_grader: LLMGrader | None = None,
 ) -> ScoreResult:
     """Score one server-held item. The caller never supplies an item or key."""
+    if pending_reason(item):
+        return _deferred_result("pending_source_review")
     if item.answer_verification_status != "passed":
         return _deferred_result("unverified_answer_evidence")
     if item.scoring_mode == "mcq":
@@ -101,9 +113,21 @@ def score_item(
             return _invalid_result("invalid_mcq_answer")
         correct = observed == expected
         return _deterministic_result(item, correct)
+    if item.scoring_mode == "orbital":
+        expected = normalize_orbitals(item.answer_values[0]) if len(item.answer_values) == 1 else None
+        if expected is None:
+            return _deferred_result("invalid_orbital_key")
+        return _deterministic_result(item, normalize_orbitals(submission) == expected)
     if item.scoring_mode == "numeric":
         expected = parse_scalar_answer(item.answer_values[0]) if len(item.answer_values) == 1 else None
         observed = parse_scalar_answer(submission)
+        # A unit already printed after the blank is optional in the response.
+        # Never infer units from other quantities or perform a conversion here.
+        if expected and expected.unit is None and observed and observed.unit:
+            blanks = re.findall(r"_{2,}", item.stem_text)
+            printed = re.search(r"_{2,}\s*(mL|nm|mol)(?=\s*(?:$|[。；，,()（）]))", item.stem_text)
+            if len(blanks) == 1 and printed and _normalize_unit(printed[1]) == observed.unit:
+                observed = ParsedScalar(observed.value, None)
         correct = _numeric_equal(expected, observed)
         return _deterministic_result(item, correct)
     if item.scoring_mode != "free_llm":
@@ -147,7 +171,7 @@ def score_item(
 def _deterministic_result(item: CatalogItem, correct: bool) -> ScoreResult:
     from engine import mastery
 
-    engine_type = "numeric" if item.scoring_mode == "numeric" else "mcq"
+    engine_type = item.engine_type
     probabilities = mastery.local_correct_probs(item.difficulty, engine_type)
     likelihood = probabilities if correct else mastery.likelihood_wrong_binary(probabilities)
     return ScoreResult(

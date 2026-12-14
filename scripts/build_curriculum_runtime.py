@@ -55,6 +55,24 @@ def build_runtime(
     }
     catalog = _catalog_index(catalog_path)
     anchors = _anchor_index(organic_path)
+    # Source membership may support an optional topic reference even when
+    # legacy KG entries have no stable content ID for a prescribed clip.
+    sources = {}
+    by_cid = {}
+    for (_, p), (line, row) in catalog.items():
+        bv = str(row.get("bv") or "").strip()
+        if not bv or p < 1:
+            continue
+        entity = _signed_entity(row, active)
+        if entity is None:
+            continue
+        sources[bv] = {"bv": bv, "signed_entity": entity,
+                       "season_id": canonical_optional(row.get("season_id"))}
+        cid = row.get("cid")
+        if type(cid) is int and cid > 0:
+            if (bv, cid) in by_cid:
+                raise ValueError(f"duplicate catalog CID: {bv}/{cid}")
+            by_cid[bv, cid] = line, row, p, entity
     segments: dict[str, dict[tuple[str, int], dict[str, Any]]] = {}
     for kg_line, kg_row in _read_jsonl_with_lines(kg_path):
         node = str(kg_row.get("node_id") or "").strip()
@@ -64,25 +82,28 @@ def build_runtime(
         targets = [node, *([parent] if parent else [])]
         for video in kg_row.get("recommended_videos") or []:
             bv = str(video.get("bv") or "").strip()
-            try:
-                p = int(video.get("p_number") or 1)
-            except (TypeError, ValueError):
+            cid = video.get("cid")
+            if type(cid) is not int or (bv, cid) not in by_cid:
                 continue
-            catalog_hit = catalog.get((bv, p))
-            if not bv or catalog_hit is None:
+            catalog_line, catalog_row, p, signed_entity = by_cid[bv, cid]
+            title = str(catalog_row.get("part_title") or "").strip()
+            if not title or catalog_row.get("part_degrade_state") != "real_title":
                 continue
-            catalog_line, catalog_row = catalog_hit
             try:
                 authoritative_duration = int(catalog_row.get("part_duration_sec"))
             except (TypeError, ValueError):
                 continue
             if authoritative_duration < 1:
                 continue
-            signed_entity = _signed_entity(catalog_row, active)
-            if signed_entity is None:
-                continue
             for target in targets:
-                anchor = _select_anchor(target, anchors.get((bv, p), []))
+                # A series signature is not topic evidence. Only an explicit
+                # title match qualifies; never synthesize one from the KG text.
+                topic_match = float(target in title)
+                if not topic_match:
+                    continue
+                anchor = _select_anchor(target, anchors.get((bv, cid), []))
+                if anchor and anchor["end_sec"] > authoritative_duration:
+                    anchor = None
                 full_duration = authoritative_duration
                 duration = (
                     max(1, int(float(anchor["end_sec"]) - float(anchor["start_sec"])))
@@ -90,24 +111,22 @@ def build_runtime(
                     else full_duration
                 )
                 segment = {
-                    "segment_id": f"{bv}#P{p:03d}",
+                    "segment_id": f"{bv}#cid{cid}",
+                    "cid": cid,
                     "bv": bv,
                     "p": p,
                     "signed_entity": signed_entity,
                     "seg_type": _segment_type(video.get("type")),
                     "difficulty": str(video.get("difficulty") or "T2"),
-                    "topic_match_ratio": 1.0,
+                    "topic_match_ratio": topic_match,
+                    "full_video_duration_sec": full_duration,
                     "duration_sec": duration,
                     "view": int(catalog_row.get("view") or 0),
                     "pubdate": str(catalog_row.get("pubdate") or ""),
                     "season_id": canonical_optional(catalog_row.get("season_id")),
                     "season_name": catalog_row.get("season_name"),
                     "season_order": catalog_row.get("season_order"),
-                    "part_title": str(
-                        catalog_row.get("part_title")
-                        or catalog_row.get("video_title")
-                        or ""
-                    ),
+                    "part_title": title,
                     "video_title": str(catalog_row.get("video_title") or ""),
                     "part_degrade_state": catalog_row.get("part_degrade_state"),
                     "value": str(video.get("what_you_learn") or ""),
@@ -120,15 +139,16 @@ def build_runtime(
                 }
                 segments.setdefault(target, {}).setdefault((bv, p), segment)
     return {
-        "version": "curriculum_runtime_v1_20260713",
+        "version": "curriculum_runtime_v2_20261214",
+        "course_sources": [sources[bv] for bv in sorted(sources)],
         "provenance": {
             "track_map": _file_provenance(track_map_path),
             "catalog": _file_provenance(catalog_path),
             "knowledge_graph": _file_provenance(kg_path),
             "organic_timestamps": _file_provenance(organic_path),
             "build_rule": (
-                "KG binding plus exact catalog row plus active exact-BV/season/series signature; "
-                "time anchors require organic node and needs_human=false"
+                "Signed source plus exact KG/catalog BV and CID with explicit part-title topic; "
+                "time anchors require the same CID, exact organic topic and needs_human=false"
             ),
         },
         "track_map": raw_track_map,
@@ -187,7 +207,9 @@ def _anchor_index(path: Path) -> dict[tuple[str, int], list[dict[str, Any]]]:
             continue
         row = dict(row)
         row["source_line"] = line_number
-        output.setdefault((str(row.get("bv") or ""), int(row.get("p_number") or 1)), []).append(row)
+        cid = row.get("cid")
+        if type(cid) is int and cid > 0:
+            output.setdefault((str(row.get("bv") or ""), cid), []).append(row)
     return output
 
 
@@ -205,6 +227,7 @@ def _select_anchor(node: str, rows: list[dict[str, Any]]) -> dict[str, Any] | No
         if 0 <= start < end:
             return {
                 "chunk_id": str(row.get("chunk_id") or ""),
+                "cid": row.get("cid"),
                 "start_sec": start,
                 "end_sec": end,
                 "needs_human": False,

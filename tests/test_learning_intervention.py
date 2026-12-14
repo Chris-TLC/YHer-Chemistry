@@ -604,6 +604,9 @@ def test_authoritative_projection_builds_scaffold_only_from_verified_evidence() 
     assert all(step in explanation["worked_example"] for step in steps)
     assert "标准答案：A" in explanation["worked_example"]
     assert explanation["causal_chain"] == steps
+    assert explanation["example"]["steps"] == steps
+    assert explanation["example"]["prompt"] == question
+    assert explanation["example"]["conclusion"] == "A"
     assert "模型新增产物X" not in rendered
     assert "价态从+7降到-3" not in rendered
 
@@ -1162,6 +1165,9 @@ def _runtime_payload() -> dict:
         return {
             "segment_id": f"{bv}#P001",
             "bv": bv,
+            "cid": 123,
+            "season_id": entity if entity.startswith("series:") else None,
+            "full_video_duration_sec": 300,
             "p": 1,
             "signed_entity": entity,
             "seg_type": "concept_intro",
@@ -1175,7 +1181,7 @@ def _runtime_payload() -> dict:
             "part_degrade_state": "real_title",
             "value": f"{title} value",
             "completion_criterion": f"{title} criterion",
-            "time_anchor": anchor,
+            "time_anchor": {**anchor, "cid": 123} if anchor else None,
         }
 
     return {
@@ -1184,13 +1190,13 @@ def _runtime_payload() -> dict:
         "track_map": track_map,
         "segments_by_node": {
             NODE: [
-                segment("SIGNED", "signed series", "series:1916889"),
-                segment("NEUTRAL", "neutral candidate", "bv:NEUTRAL"),
+                segment("SIGNED", "氧化还原反应 · signed series", "series:1916889"),
+                segment("NEUTRAL", "氧化还原反应 · neutral candidate", "bv:NEUTRAL"),
             ],
             "有机推断": [
                 segment(
                     "ORGANIC",
-                    "organic segment",
+                    "有机推断 · organic segment",
                     "bv:ORGANIC",
                     anchor={"start_sec": 75.2, "end_sec": 155.0, "needs_human": False},
                 )
@@ -1198,7 +1204,7 @@ def _runtime_payload() -> dict:
             "氧化还原反应-概念": [
                 segment(
                     "NONORGANIC",
-                    "nonorganic video",
+                    "氧化还原反应-概念 · nonorganic video",
                     "bv:NONORGANIC",
                     anchor={"start_sec": 80.0, "end_sec": 160.0, "needs_human": False},
                 )
@@ -1225,50 +1231,27 @@ def test_curriculum_excludes_neutral_candidates_instead_of_foundation_fallback()
         action_id="action-one",
     )
 
-    assert [row["title"] for row in result["recommendations"]] == ["signed series"]
+    assert [row["title"] for row in result["recommendations"]] == ["氧化还原反应 · signed series"]
     assert all("bv" not in row and "p" not in row for row in result["recommendations"])
     assert {binding["bv"] for binding in result["bindings"].values()} == {"SIGNED"}
     assert result["rec_served"]["session_id"] == "session-one"
     assert result["rec_served"]["action_id"] == "action-one"
 
 
-def test_default_runtime_resolves_real_oxidation_candidate_through_signed_series() -> None:
+def test_legacy_series_only_supplies_an_optional_course_not_an_eight_minute_clip() -> None:
     runtime = _curriculum_class().from_default_asset()
-    candidates = runtime.eligible_segments(NODE)
-
-    resolved = [
-        row
-        for row in candidates
-        if row["bv"] == "BV1Qi4y1R7tW" and row["p"] == 19
-    ]
-    assert resolved
-    assert resolved[0]["signed_entity"] == "series:1916889"
-    assert "season:series:" not in str(resolved[0])
-
-
-def test_default_runtime_routes_real_oxidation_video_within_eight_minute_rx_budget() -> None:
-    runtime = _curriculum_class().from_default_asset()
-
+    assert runtime.eligible_segments(NODE) == []
     result = runtime.recommend(
-        node=NODE,
-        belief=np.full(4, 0.25),
-        grade="高二",
-        learning_purpose="review",
+        node=NODE, belief=np.full(4, 0.25), grade="高二", learning_purpose="review",
         budget={"mode": "shallow", "rx_minutes": 8, "rx_segments": 1},
-        seen_segments=set(),
-        session_id="real-oxidation",
-        action_id="learn",
+        seen_segments=set(), session_id="real-oxidation", action_id="learn",
     )
-
-    assert result["recommendations"]
-    recommendation = result["recommendations"][0]
-    assert recommendation["url"].startswith("https://www.bilibili.com/video/")
-    assert "t=" not in recommendation["url"]
-    assert recommendation["has_time_anchor"] is False
-    assert "bv" not in recommendation and "p" not in recommendation
-    assert recommendation["duration_seconds"] == 8 * 60
-    assert recommendation["full_video_duration_seconds"] > recommendation["duration_seconds"]
-    assert recommendation["watch_scope"] == "from_start_within_session_budget"
+    assert result["recommendations"] == []
+    ref = result["video_reference"]
+    assert "氧化还原反应" in ref["title"] and ref["duration_seconds"] > 480
+    course = runtime.course(ref["url"].split("/")[-1])
+    assert course.bv == "BV1Qi4y1R7tW" and course.start is None
+    assert "bv" not in ref and "p" not in ref
 
 
 def test_runtime_builder_drops_catalog_rows_without_authoritative_duration(tmp_path: Path) -> None:
@@ -1368,10 +1351,11 @@ def test_timestamp_links_require_organic_node_and_signed_nonhuman_anchor() -> No
         **common,
     )["recommendations"][0]
 
-    assert organic["url"].startswith("https://www.bilibili.com/video/")
-    assert "t=75" in organic["url"]
+    assert organic["url"].startswith("/api/demo/courses/")
+    assert runtime.course(organic["url"].split("/")[-1]).start == 75
+    assert organic["full_video_duration_seconds"] == 300
     assert organic["has_time_anchor"] is True
-    assert "t=" not in nonorganic["url"]
+    assert runtime.course(nonorganic["url"].split("/")[-1]).start is None
     assert nonorganic["has_time_anchor"] is False
 
 
@@ -1665,8 +1649,55 @@ def test_failed_held_out_report_has_rule_based_error_summary_and_reinforcement_p
     report = service.report(session_id)
 
     assert report["outcome"] == "needs_reinforcement"
+    assert report["verification"] == {"correct": 0, "total": 2}
+    assert report["review_topics"] == [NODE]
     assert report["error_summary"]["failed_held_out"] == 2
     assert report["error_summary"]["cause_codes"]
     assert report["reinforcement_plan"]["steps"]
     assert report["reinforcement_plan"]["next_check"] == "different_held_out_family"
     assert "疗效" not in str(report)
+
+
+def test_course_reference_is_not_a_watch_or_learning_requirement(monkeypatch):
+    from core.learning import course_videos
+
+    def offline(*args):
+        raise AssertionError("Unexpected network access during local diagnosis")
+
+    monkeypatch.setattr(course_videos, "_fetch_parts", offline)
+    runtime = _curriculum_class().from_default_asset()
+    store = MemoryStore()
+    service = SessionService(_catalog(), store, curriculum=runtime)
+    sid = service.start_session("offline-course", NODE, "30min")["session_id"]
+    checkpoint = _drive_to_learning(service, sid)
+    assert checkpoint == service.next_assignment(sid)
+    assert checkpoint["video_reference"] and not checkpoint["recommendations"]
+    with pytest.raises(AssignmentError):
+        service.record_watch(sid, checkpoint["video_reference"]["url"].split("/")[-1],
+                             "invalid", watched_seconds=0, completed=False)
+    service.ack_learning(sid, checkpoint["action_id"])
+    assert service.next_assignment(sid)["phase"] == "practice"
+    assert not any(e["kind"] in {"rec_served", "watch_proxy", "seen_segments"}
+                   for e in store.all_events("offline-course"))
+
+
+def test_resuming_old_checkpoint_suppresses_stale_video_without_rewriting_log():
+    store = MemoryStore()
+    service = SessionService(_catalog(), store, curriculum=_curriculum_class().from_default_asset())
+    sid = service.start_session('old-pilot', NODE, '30min')['session_id']
+    previous = _drive_to_learning(service, sid)
+    session = store.load_session(sid)
+    old_url = 'https://www.bilibili.com/video/BV1aComYMEms?p=98'
+    view = session['learning']['view']
+    view.pop('video_reference')
+    view['recommendations'] = [{'rec_id': 'old', 'url': old_url, 'title': 'old'}]
+    session['learning']['recommendation_bindings'] = {'old': {'session_id': sid, 'url': old_url}}
+    store.save_session(sid, session)
+    before = store.all_events('old-pilot')
+    resumed = service.next_assignment(sid)
+    assert resumed['recommendations'] == [] and resumed['explanation'] == previous['explanation']
+    with pytest.raises(AssignmentError):
+        service.record_watch(sid, 'old', 'watch', watched_seconds=1, completed=False)
+    assert store.all_events('old-pilot') == before
+    service.ack_learning(sid, resumed['action_id'])
+    assert service.next_assignment(sid)['phase'] == 'practice'

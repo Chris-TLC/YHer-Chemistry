@@ -43,8 +43,9 @@ def test_suite_has_exact_balanced_matrix_and_honest_node_availability() -> None:
     assert summary["single_session_scenarios"] == 16
     assert summary["double_session_scenarios"] == 8
     assert summary["planned_node_count"] == 28
-    assert summary["current_open_node_count"] == 27
-    assert summary["closed_planned_nodes"] == ["化学反应速率"]
+    assert summary["current_open_node_count"] == 24
+    assert summary["closed_planned_nodes"] == ["化学反应速率", "同分异构体", "基本操作", "芳香烃"]
+    assert summary["closed_planned_nodes"] == manifest["current_closed_planned_nodes"]
     assert summary["budget_outcome_counts"] == {
         f"{budget}:{outcome}": 2
         for budget in ("30min", "1h", "2h")
@@ -70,7 +71,7 @@ def test_replay_is_deterministic_offline_and_does_not_touch_real_logs(
     assert first["digest"] == second["digest"]
     assert first["scenario_count"] == 24
     assert first["episode_count"] == 32
-    assert first["expected_closed_episodes"] == 1
+    assert first["expected_closed_episodes"] == 4
     assert first["unexpected_failures"] == []
     assert first["all_persisted_rows_synthetic"] is True
     assert {str(path): _tree_digest(path) for path in REAL_LOG_ROOTS} == before

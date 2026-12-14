@@ -3,3 +3,6 @@
 data/item_bank/**/*.jsonl export-ignore
 data/raw_papers/*.jsonl export-ignore
 data/knowledge_graph_150*.jsonl export-ignore
+*.bat text eol=crlf
+*.command text eol=lf
+*.sh text eol=lf

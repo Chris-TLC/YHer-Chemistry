@@ -229,6 +229,8 @@ def test_session_view_and_report_are_projected_and_hide_raw_profile_details(tmp_
     }.issubset(summary)
     assert "node_summary" not in summary
     assert summary["outcome"] == "verified"
+    assert summary["verification"] == {"correct": 2, "total": 2}
+    assert summary["review_topics"] == []
     assert summary["state_label"] not in {"M", "P", "C", "U"}
     assert summary["evidence_count"] >= 1
     assert "event_id" not in report.text
@@ -277,3 +279,26 @@ def test_api_routes_are_registered_before_optional_same_origin_static_mount(tmp_
     assert client.get("/health").status_code == 200
     assert client.get("/").text == "demo"
     assert app.routes[-1].name == "student-web"
+
+
+def test_resume_learning_keeps_checkpoint_out_of_question_envelope(tmp_path):
+    client = _client(tmp_path)
+    start = client.post('/api/demo/sessions', json={
+        'user_id': 'resume-lesson', 'node': NODE, 'budget_tier': '30min',
+    }).json()
+    base = '/api/demo/sessions/' + start['session_id']
+    row = start['assignment']
+    for i in range(12):
+        if row['phase'] == 'learning':
+            break
+        assert client.post(base + '/submit', json={
+            'assignment_id': row['assignment_id'], 'submission_id': f'ans-{i}', 'answer': 'B',
+        }).is_success
+        row = client.get(base + '/next').json()
+    assert row['phase'] == 'learning'
+    assert client.post(base + '/pause').is_success
+    resumed = client.post(base + '/resume').json()
+    assert 'assignment' not in resumed
+    assert resumed['action_id'] == row['action_id']
+    assert resumed['explanation'] == row['explanation']
+    assert resumed['node'] == NODE

@@ -149,7 +149,7 @@ def test_required_responsive_accessible_and_degraded_states_exist():
     assert "linear-gradient" not in css
     assert "radial-gradient" not in css
     assert "letter-spacing: -" not in css
-    assert 'role="radiogroup"' in html
+    assert 'role="group"' in html and 'single ? "radiogroup" : "group"' in js
     assert "focusCurrentView" in js
 
 
@@ -201,7 +201,8 @@ def test_learning_checkpoint_renders_deep_explanation_and_recommendation_evidenc
         "explanation.diagnosis",
         "explanation.worked_example",
         "explanation.causal_chain",
-        "explanation.exam_strategy",
+        "example.steps",
+        "example.conclusion",
         "recommendation.title",
         "recommendation.value",
         "recommendation.completion_criterion",
@@ -209,11 +210,11 @@ def test_learning_checkpoint_renders_deep_explanation_and_recommendation_evidenc
         assert field in js
 
 
-def test_report_renders_session_delta_seven_day_reminder_and_failure_plan():
+def test_report_avoids_precise_delta_and_keeps_seven_day_reminder_and_failure_plan():
     js = _read(JS)
-
+    assert 'report.delta' not in js
     for field in (
-        "report.delta",
+        "report.review_items",
         "report.seven_day_review_at",
         "report.error_summary",
         "report.reinforcement_plan",
@@ -262,3 +263,22 @@ def test_local_katex_distribution_is_complete_for_offline_rendering():
     assert mhchem.stat().st_size > 20_000
     assert license_file.stat().st_size > 500
     assert len(fonts) >= 20
+
+
+def test_student_checkpoint_and_recap_do_not_request_an_extra_click_or_overstate_progress():
+    js = _read(JS)
+    html = _read(INDEX)
+    neutral = js.split('function renderNeutralSubmission()', 1)[1].split('function renderPracticeFeedback', 1)[0]
+    assert 'continueAfterSubmission()' in neutral and 'showCheckpoint(' not in neutral
+    assert 'await renderSubmissionResult(result)' in js
+    assert '最多 ${total} 题' in js
+    assert 'report.verification' in js and 'report.review_topics' in js
+    assert 'payload.has_practice === false' in js
+    assert '<details id="profile-estimate" hidden>' in html
+    assert 'multi-mode' not in html + js
+    assert '可选一项或多项' in html + js and '"checkbox"' in js
+    assert '不按年级筛题' in html
+    assert 'report.review_items' in js and 'id="question-review"' in html
+    assert '证据显示已掌握' not in js and 'report.state_label' not in js
+    assert 'resumeSession' in js.split('payload.budget_exhausted === true', 1)[1].split('return;', 1)[0]
+    assert 'src="study_text.js"' in html and 'src="benzene.png"' in html

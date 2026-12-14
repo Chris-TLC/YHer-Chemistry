@@ -23,7 +23,7 @@
       "synthetic": true,
       "episode_id": "SD16-E2",
       "node": "芳香烃",
-      "expected_availability": "open",
+      "expected_availability": "closed",
       "watch": "skip"
     }
   ],

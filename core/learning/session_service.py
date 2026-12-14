@@ -74,7 +74,7 @@ class SessionService:
         curriculum=None,
         synthetic: bool = False,
     ):
-        self.catalog = catalog
+        self.catalog = catalog.for_study()
         self.store = store
         self.clock = clock
         self.id_factory = id_factory or (lambda: secrets.token_hex(16))
@@ -218,7 +218,7 @@ class SessionService:
         if current_id:
             current = session["assignments"][current_id]
             if not current.get("submitted"):
-                return current["view"]
+                return {**current["view"], "timing": self._timing(session)}
         if session["phase"] == "held_out" and not self._remaining_items(session, "held_out"):
             self._complete_session(session)
             return self._done_view(session)
@@ -320,7 +320,8 @@ class SessionService:
             session = self._load_session(session_id)
             bindings = (session.get("learning") or {}).get("recommendation_bindings") or {}
             binding = bindings.get(str(rec_id))
-            if binding is None or binding.get("session_id") != session_id:
+            if (binding is None or binding.get("session_id") != session_id
+                    or not str(binding.get("url") or "").startswith("/api/demo/courses/")):
                 raise AssignmentError("recommendation not found in this session")
             normalized_watch_id = str(watch_id).strip()
             if not normalized_watch_id:
@@ -416,7 +417,7 @@ class SessionService:
     def _learning_checkpoint(self, session: dict[str, Any]) -> dict[str, Any]:
         learning = session["learning"]
         if learning.get("view") is not None:
-            return learning["view"]
+            return {**_current_checkpoint(learning["view"]), "timing": self._timing(session)}
         action_id = learning["action_id"]
         prior = next(
             (
@@ -432,7 +433,7 @@ class SessionService:
             learning["view"] = prior["checkpoint"]
             learning["recommendation_bindings"] = prior.get("recommendation_bindings") or {}
             self._persist_session(session)
-            return learning["view"]
+            return {**_current_checkpoint(learning["view"]), "timing": self._timing(session)}
 
         explanation_event = next(
             (
@@ -514,8 +515,10 @@ class SessionService:
             "phase": "learning",
             "status": "active",
             "action_id": action_id,
+            "has_practice": bool(self._remaining_items(session, "practice")),
             "explanation": explanation,
             "recommendations": recommendation_result.get("recommendations") or [],
+            "video_reference": recommendation_result.get("video_reference"),
             "timing": self._timing(session),
             "synthetic": session["synthetic"],
             "next_action": "ack_learning",
@@ -858,11 +861,50 @@ class SessionService:
                 "error_summary": error_summary,
                 "reinforcement_plan": reinforcement_plan,
             }
+        # Only show topics attached to actual missed questions after completion.
+        # A tagged topic is a review suggestion, not a claim about the cause.
+        review_topics = []
+        review_items = []
+        for event in target_events:
+            if event.get("kind") != "answer_scored" or event.get("correct") is True:
+                continue
+            aid = event.get("assignment_id")
+            assigned = session["assignments"].get(aid)
+            if (not assigned or not assigned.get("submitted")
+                    or event.get("event_id") != _answer_event_id(session_id, aid)
+                    or event.get("item_id") != assigned["item_id"]
+                    or event.get("phase") != assigned["phase"]):
+                continue
+            item = self.catalog.items.get(assigned["item_id"])
+            if not item:
+                continue
+            missed = event.get("correct") is False and event.get("update_applied") is True
+            if missed and item.node_ids and assigned["phase"] != "practice":
+                topic = node if node in item.node_ids else item.node_ids[0]
+                if topic not in review_topics:
+                    review_topics.append(topic)
+            solution = item.authoritative_solution
+            review_items.append({
+                "phase": assigned["phase"],
+                "status": "incorrect" if missed else "unscored",
+                "prompt": item.stem_text,
+                "stem_blocks": list(item.stem_blocks),
+                "source": item.source_label,
+                "reference": item.review_reference,
+                "steps": solution["solution_steps"] if solution else [],
+            })
+        _assert_public_safe(review_items)
         return {
             "session_id": session_id,
             "phase": session["phase"],
             "status": session["status"],
             **summary,
+            "review_topics": review_topics,
+            "review_items": review_items,
+            "verification": {
+                "total": len(held_out_events),
+                "correct": sum(event.get("correct") is True for event in held_out_events),
+            },
             "timing": self._timing(session),
             "synthetic": session["synthetic"],
         }
@@ -954,7 +996,7 @@ class SessionService:
                 "target_node": session["node"],
                 "role": role_map[item.item_id],
                 "difficulty": item.difficulty,
-                "item_type": "numeric" if item.scoring_mode == "numeric" else "mcq",
+                "item_type": item.engine_type,
                 "holdout": False,
             }
             for item in remaining
@@ -1090,6 +1132,16 @@ class SessionService:
         session = self.store.load_session(str(session_id))
         if session is None:
             raise SessionNotFound("session not found")
+        _assert_session_invariants(session)
+        if session["phase"] != "complete":
+            if any(key not in self.catalog.items for part in session["partitions"].values()
+                   for key in part["ids"]):
+                raise AssignmentError("题目已调整，请返回设置开始新一轮。", status_code=409)
+            for assignment in session["assignments"].values():
+                item = self.catalog.items[assignment["item_id"]]
+                question = assignment.get("view", {}).get("question", {})
+                if question.get("stem_text") != item.stem_text or question.get("stem_blocks") != list(item.stem_blocks):
+                    raise AssignmentError("题干已调整，请返回设置开始新一轮。", status_code=409)
         if "learning" not in session:
             phase = str(session.get("phase") or "diagnostic")
             resume_phase = str((session.get("checkpoint") or {}).get("resume_phase") or "")
@@ -1100,7 +1152,6 @@ class SessionService:
                 "view": None,
                 "recommendation_bindings": {},
             }
-        _assert_session_invariants(session)
         return session
 
     def _persist_session(self, session: dict[str, Any]) -> None:
@@ -1227,7 +1278,7 @@ def _submission_hash(answer: Any) -> str:
 def _likelihood_for_assignment(scored, item: CatalogItem, role: str) -> tuple[float, ...]:
     if role != "prereq" or scored.correct is None or not scored.update_allowed:
         return tuple(scored.likelihood)
-    engine_type = "numeric" if item.scoring_mode == "numeric" else "mcq"
+    engine_type = item.engine_type
     probabilities = mastery.prereq_correct_probs(item_type=engine_type)
     likelihood = (
         mastery.likelihood_correct(probabilities)
@@ -1333,6 +1384,16 @@ def _one_per_family(items) -> list[CatalogItem]:
     for item in sorted(items, key=lambda row: (row.family_id, row.item_id)):
         chosen.setdefault(item.family_id, item)
     return list(chosen.values())
+
+
+def _current_checkpoint(view: dict[str, Any]) -> dict[str, Any]:
+    """Resume old learning sessions without republishing obsolete playlist links."""
+    rows = view.get("recommendations") or []
+    if not rows:
+        return view
+    return {**view, "recommendations": [
+        row for row in rows if str(row.get("url") or "").startswith("/api/demo/courses/")
+    ]}
 
 
 def _assert_public_safe(value: Any, path: str = "$") -> None:

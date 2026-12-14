@@ -1,127 +1,50 @@
-# YHer Chemistry — An Evidence-Bound Diagnostic Learning System
+# YHer Chemistry
 
-**Information equity, made verifiable.** Every diagnosis a student receives traces back to the exact answer that produced it. Every standard solution comes from a verified source. Every video recommendation carries a signed evidence trail.
+上海高中化学结构化题库、知识图谱与自适应诊断引擎。
 
-YHer is a diagnostic learning system for Shanghai high-school chemistry. Its core asset is not any one content library but the **diagnostic engine**: a four-state Bayesian belief model with expected-information-gain item selection, held-out verification on unseen question families, and a replayable student profile.
+[English](README.en.md) · [题目样例](data/samples/sample_55.jsonl) · [数据说明](data/README.md) · [项目页](https://chris-tlc.github.io/YHer-Chemistry/)
 
-> **Status: pre-alpha, localhost demo.** This is not a deployed product. There is no real-student validation, retention, or learning-effect evidence — every conclusion in this repository is simulation-, audit-, or engineer-derived. Do not deploy for minors without adult consent processes.
+选择一个知识点，做几道题。系统根据作答调整选题，给出讲解和练习，再用未见过的题族验证，最后列出建议复习的内容。可在本机体验，也可以单独读取题库或调用诊断接口。
 
-This repository is [MIT-licensed](LICENSE) (code); the question bank, knowledge graph, and transcription tables are released alongside it, with a [Hugging Face dataset mirror](https://huggingface.co/datasets/Chris-TLC/yher-chemistry-question-bank) (see its dataset card for field semantics and license).
+**Pre-alpha**　题目以高三复习为主，不按年级筛题。小范围试用关注可用性，未测量提分效果。诊断仅供参考，不能替代教师判断。
 
----
+## 本地试用
 
-## Why this exists
+使用完整试用包或 `git clone` 得到的仓库。GitHub 自动生成的源码压缩包会省略部分数据。安装 Python 3.11–3.14，首次启动需要联网安装依赖。
 
-In the gaokao system, the scarcest educational resource is not content — it is **judgment**. Good teachers, effective methods, and well-chosen questions concentrate in a few well-resourced schools. YHer addresses that inequality through three design principles:
+| 系统 | 入口 |
+| --- | --- |
+| Windows | 双击 `Start-Windows.bat`。安装 Python 时勾选 Add Python to PATH。 |
+| macOS | 双击 `Start-Mac.command`，或在项目目录执行 `bash Start-Mac.command`。 |
+| Linux | 在项目目录执行 `bash deploy/run_demo.sh`。 |
 
-1. **Turn judgment into verifiable engineering.** Whether a student is stuck on a prerequisite or on reasoning is computed from evidence, not inferred by a model.
-2. **Turn "who teaches well" into a retrieval problem.** Quality-checked public video content is ranked by the student's current diagnostic state, not by chance.
-3. **Treat answer credibility as a discipline.** Every standard solution served to a student comes from verified official answer keys. AI organizes language; it does not invent chemistry facts.
+打开 [本地页面](http://127.0.0.1:8700)，选择「氧化还原反应」和「30 分钟」。无需 API Key。核心流程离线运行，外部视频按需访问。按 `Ctrl+C` 停止服务。作答记录保存在本机 `data/local_store/`。
 
-The design constraint: **every conclusion a student sees must trace to something that cannot be invented.**
+## 数据与诊断
 
-## How a session works
+155 组试卷整理为 3,329 道题，知识图谱包含 135 个节点。2,526 道题进入可用性审核，1,202 道通过，其中 973 道有可信对齐。399 道支持确定性判分，暂停待核题族后剩 376 道候选。当前开放 24 个知识点。
 
-1. Three disjoint item families are frozen from the R5 whitelist: diagnostic, practice, and held-out.
-2. **Server-side scoring** — the browser never receives answers, rubrics, or item IDs before a response is locked in. Fail-closed by design.
-3. **Adaptive selection** under a four-state belief model: Mastered, Prerequisite-missing, Unstable-reasoning, Unmastered. Item selection uses expected information gain, with prerequisite descent when beliefs compete.
-4. **Learning checkpoint** with explanations anchored to verified standard solutions.
-5. **Signed video recommendations** with propensity snapshots and seen-segment tracking.
-6. **Held-out verification** on two unseen families, producing a session report, an FSRS stability estimate, and a 7-day review hint.
+[选题器](engine/selector.py)用预期信息增益选择下一题。[诊断模型](engine/mastery.py)根据作答更新四种状态的概率，分别对应已掌握、前置知识欠缺、推理不稳定和未掌握。[会话服务](core/learning/session_service.py)按题族隔离诊断、练习和验证。
 
-## Quick start
+在项目根目录读取通过审核的题目。
 
-### Docker (recommended)
-
-```bash
-docker build -t yher-demo .
-docker run -p 8700:8700 yher-demo            # default: paid LLM explanations if credentials exist
-docker run -p 8700:8700 -e YHER_ENABLE_PAID_LLM=0 yher-demo   # zero-cost deterministic mode
+```python
+from core.data.item_bank_v4 import load_service_pool
+pool = load_service_pool()
+print(len(pool), next(iter(pool.values()))["group_key"])
 ```
 
-Open [http://127.0.0.1:8700](http://127.0.0.1:8700).
+服务启动后，新建一次本地诊断并读取首题。
 
-### Local (Python 3.11+)
-
-```bash
-YHER_ENABLE_PAID_LLM=0 ./deploy/run_demo.sh   # bootstraps .venv-demo, serves 127.0.0.1:8700
+```python
+import json, urllib.request
+url = 'http://127.0.0.1:8700/api/demo/sessions'
+body = {'user_id': 'demo01', 'node': '氧化还原反应', 'budget_tier': '30min', 'learning_purpose': '薄弱突破'}
+req = urllib.request.Request(url, json.dumps(body).encode(), {'Content-Type': 'application/json'})
+with urllib.request.urlopen(req) as res:
+    print(json.load(res)['assignment']['question']['stem_text'])
 ```
 
-Health check:
+[接口文档](http://127.0.0.1:8700/docs) · [测试说明](docs/TESTING.md) · [历史技术报告](docs/paper/YHer_Engineering_Evidence_Report.pdf)
 
-```bash
-curl -fsS http://127.0.0.1:8700/health | python3 -m json.tool
-```
-
-Optional credentials (`DEEPSEEK_API_KEY` or another provider in `.env`) enable paid LLM explanations. Without credentials, with the paid channel explicitly disabled, or on timeout/malformed output, the system **keeps the deterministic path and degrades honestly**. Never write API keys into code, logs, screenshots, or reports.
-
-## Architecture
-
-```text
-apps/web/index.html + app.js
-            |
-            | same-origin /api/demo/*
-            v
-apps/demo_api.py (FastAPI, localhost, one worker)
-            |
-            v
-core/learning/session_service.py
-   |          |          |          |
-   |          |          |          +-- curriculum.py -> signed video map
-   |          |          +------------- explanations.py / grading.py
-   |          +------------------------ ItemCatalog -> v4 bank + R5 whitelist
-   +----------------------------------- mastery / selector / planner
-            |
-            v
-adapters/store/local_json.py
-  append-only events + session snapshots + projected profile
-```
-
-The system consists of five engine modules, each audited against the literature:
-
-| Engine | Responsibility |
-|---|---|
-| `engine/mastery.py` | Four-state belief model, evidence updates, FSRS-4.5 decay projection |
-| `engine/selector.py` | EIG-based item selection, prerequisite competition, stopping rule, seen-item exclusion |
-| `engine/planner.py` | Budget tables for 30/60/120/180-minute sessions with honest exhaustion |
-| `engine/recommender.py` | Signed video tracks, budget management, seen segments, propensity snapshots |
-| `engine/memory.py` | High-value event recall, restricted to expression-layer prompts |
-
-**Diagnosis is the foundation; the recommender is downstream.** The video layer combines quality-checking, vector retrieval, and state-adapted reranking. Its value is bounded by the diagnostic state that drives it.
-
-## Data and dataset
-
-- Full data ships with the repo: 3,329 structured items, 1,202 R5 service-whitelisted, 10,102 figure/transcription rows, 13,171 media-reference rows, and a 135-node knowledge graph. Field semantics: [`data/README.md`](data/README.md).
-- Readable 55-item sample: `data/samples/` (deterministic selection, reproducible).
-- **Hugging Face mirror**: [`Chris-TLC/yher-chemistry-question-bank`](https://huggingface.co/datasets/Chris-TLC/yher-chemistry-question-bank) (configs: `items_v4` / `knowledge_graph`; dataset card included; builder: `scripts/make_hf_dataset.py`).
-
-## Testing and verification
-
-```bash
-python3 -m venv .venv-pub
-.venv-pub/bin/pip install -r requirements-dev.txt   # full test deps (faiss optional)
-.venv-pub/bin/python -m pytest -q
-```
-
-- The offline suite and engine-contract tests define the baseline (see CI/local runs).
-- QA evidence and synthetic scenarios (labeled `SYNTHETIC_DEMO`) are **engineering verification, not student evidence**.
-
-## What this is not
-
-- **Not production-ready.** This is a localhost pre-alpha with no login, tenant isolation, parental consent, deletion policy, or production operations.
-- **Not empirical research.** Browser journeys, API QA, and synthetic scenarios are engineering validation, not student trials.
-- **Belief states are model states.** They reflect current evidence, not long-term mastery, scores, or causal learning gains.
-- **R5 is a service whitelist, not a gold standard.** Critical diagnostic positions use only real exam items and verified standard solutions.
-- **AI-generated questions are deprecated.** The canonical first diagnosis and held-out verification never use them. They remain as a documented supply experiment.
-- **Video resources are external.** Hosted by their original platforms; link availability, copyright, and content changes are outside this repository's control.
-- **Deployment infrastructure is incomplete.** Public deployment, credential rotation, release processes, and minor-data flows are not yet implemented.
-
-## Further reading
-
-- **The engineering evidence report** — `docs/paper/` — a 16-page write-up of what was built, what was measured, and what remains unvalidated.
-- [Whitepaper (release edition)](docs/writeup/WHITEPAPER.md)
-- [Audit history](docs/audit-history/README.md) — three rounds of system-level audits, including the architecture verdicts
-- [Two-minute demo walkthrough](docs/demo_walkthrough_script.md)
-- [Data documentation](data/README.md)
-
-Code is [MIT licensed](LICENSE). Exam questions, papers, subtitles, and external videos retain their original rights; the MIT license does not automatically cover content assets.
+项目原创代码采用 [MIT](LICENSE)。试题、插图、答案、解析和第三方视频资料的权利说明见 [NOTICE](NOTICE)。

@@ -1,6 +1,7 @@
 (function () {
   "use strict";
 
+  const {chemistry, uniqueStem, lines} = window.YHerStudyText;
   const STORAGE = Object.freeze({
     session: "yher_demo_session_id",
     user: "yher_demo_user_id"
@@ -8,9 +9,9 @@
   const PUBLIC_RIR_ZONES = new Set(["stem", "options", "feedback"]);
   const PHASE_ORDER = ["diagnostic", "learning", "held_out", "report"];
   const PHASE_COPY = Object.freeze({
-    diagnostic: {title: "诊断", subtitle: "定位当前起点"},
-    learning: {title: "学习", subtitle: "讲解与练习"},
-    held_out: {title: "验证", subtitle: "未见题验证"},
+    diagnostic: {title: "诊断", subtitle: "题量随作答情况调整，可能提前结束。"},
+    learning: {title: "例题讲解", subtitle: ""},
+    held_out: {title: "独立验证", subtitle: "独立完成新题，结束后一起看结果。"},
     report: {title: "复盘", subtitle: "本次证据"}
   });
   const REPORT_OUTCOME_COPY = Object.freeze({
@@ -63,12 +64,13 @@
       "user-id", "grade-select", "purpose-select", "node-select", "node-notice",
       "resume-panel", "resume-button", "discard-button", "start-button", "stage-title",
       "stage-subtitle", "phase-progress-label", "server-timing", "phase-progress",
-      "pause-button",
+      "pause-button", "local-note", "study-rail", "current-topic", "profile",
+      "choice-mode", "choice-count", "choice-label", "profile-estimate", "review-section", "review-dates",
       "learning-context", "assignment-panel", "assignment-meta", "question-content",
       "answer-form", "answer-fieldset", "answer-options", "free-answer-field",
       "free-answer-label", "free-answer", "answer-error", "submit-button",
       "checkpoint-panel", "checkpoint-title", "checkpoint-content", "continue-button",
-      "degraded-panel", "degraded-message", "retry-button", "report-state",
+      "degraded-panel", "degraded-message", "retry-button", "question-review",
       "report-outcome", "report-metrics", "belief-section", "belief-list", "report-empty",
       "report-guidance", "report-guidance-content", "report-error", "new-session-button"
     ].forEach(function (id) {
@@ -158,6 +160,7 @@
   async function startSession(event) {
     event.preventDefault();
     hideInlineError(elements["setup-error"]);
+    if (!elements["user-id"].validity.valid) elements.profile.open = true;
     if (!elements["setup-form"].reportValidity()) return;
 
     const budget = document.querySelector('input[name="budget_tier"]:checked');
@@ -194,7 +197,9 @@
       acceptSessionIdentity(payload);
       renderPayload(payload);
     } catch (error) {
-      if (error && error.status === 400) {
+      if (!elements["session-view"].hidden) {
+        showDegraded(messageForError(error), resumeSession);
+      } else if (error && error.status === 400) {
         try {
           const payload = await request(`/api/demo/sessions/${encodeURIComponent(state.sessionId)}/next`, {
             method: "GET"
@@ -234,6 +239,7 @@
     if (!payload || typeof payload.session_id !== "string" || !payload.session_id.trim()) {
       throw new Error("missing_session");
     }
+    elements["current-topic"].textContent = payload.node || elements["node-select"].value;
     state.sessionId = payload.session_id;
     localStorage.setItem(STORAGE.session, state.sessionId);
     elements["resume-panel"].hidden = false;
@@ -255,15 +261,19 @@
     }
     if (state.phase === "report" || isReportPayload(payload)) {
       if (isReportPayload(payload)) renderReport(payload.report || payload);
-      else fetchReport();
+      else return fetchReport();
       return;
     }
     if (payload && payload.budget_exhausted === true) {
+      const timeLeft = payload.timing && payload.timing.remaining_minutes > 0;
+      renderTiming(payload.timing, true);
+      renderProgress(null);
+      elements["stage-subtitle"].textContent = "";
       showCheckpoint(
-        "本档时间已用完",
-        "进度已由服务端保存。",
-        "返回设置",
-        function () { showView("setup"); }
+        timeLeft ? "诊断时间已到" : "本档时间已用完",
+        "进度已保存在本机。可以从下一步继续，本轮按部分完成记录。",
+        "继续本轮",
+        resumeSession
       );
       return;
     }
@@ -271,7 +281,7 @@
       renderLearningCheckpoint(payload);
       return;
     }
-    showDegraded("服务端尚未返回下一步。", advanceSession);
+    showDegraded("暂时没有获取到下一步。", advanceSession);
   }
 
   function assertPublicPayload(payload) {
@@ -370,7 +380,7 @@
   function renderAssignment(assignment, envelope) {
     const serverPhase = phaseFromServer({assignment}) || phaseFromServer(envelope);
     if (!serverPhase) {
-      showDegraded("服务端未提供阶段信息。", advanceSession);
+      showDegraded("暂时无法确认学习进度。", advanceSession);
       return;
     }
     state.phase = serverPhase;
@@ -382,6 +392,11 @@
     syncSynthetic(envelope || assignment);
     showView("session");
     updateStageUi(serverPhase, assignment.progress || (envelope && envelope.progress));
+    if (assignment.phase === "practice") {
+      elements["stage-title"].textContent = "随堂练习";
+      elements["stage-subtitle"].textContent = assignment.response_kind === "free"
+        ? "本机模式下，简答题只记录作答，不计入掌握估计。" : "提交后查看本题反馈。";
+    }
     renderTiming(assignment.timing || (envelope && envelope.timing));
     hideSessionPanels();
     renderLearningContext(assignment);
@@ -425,6 +440,8 @@
 
   function roleLabel(role) {
     const labels = {
+      prereq: "前置知识",
+      local: "当前考点",
       warmup: "热身",
       diagnostic: "诊断题",
       practice: "练习题",
@@ -432,24 +449,20 @@
       explanation: "讲解",
       recommendation: "学习资源"
     };
-    return labels[String(role).toLowerCase()] || String(role);
+    return labels[String(role).toLowerCase()] || "";
   }
 
   function renderQuestion(question) {
     const target = elements["question-content"];
     target.replaceChildren();
     const stemZone = question.rir && question.rir.zones && question.rir.zones.stem;
-    if (stemZone) {
-      renderRirZone(stemZone, target);
+    const paragraphs = stemZone || (question.stem_blocks && stemBlocksToParagraphs(question.stem_blocks));
+    if (Array.isArray(paragraphs) && paragraphs.length) {
+      const stem = uniqueStem(paragraphs, normalizeOptions(question.options));
+      renderRirZone(stem, target);
       return;
     }
-    if (question.stem_blocks) {
-      renderRirZone(stemBlocksToParagraphs(question.stem_blocks), target);
-      return;
-    }
-    const paragraph = document.createElement("p");
-    paragraph.textContent = String(question.stem_text || question.prompt || "题目暂不可用");
-    target.appendChild(paragraph);
+    appendParagraph(target, chemistry(question.stem_text || question.prompt || "题目暂不可用"));
   }
 
   function stemBlocksToParagraphs(blocks) {
@@ -512,6 +525,9 @@
       window.YHerRirRenderer.renderZone(Array.isArray(paragraphs) ? paragraphs : [], target, {
         disableReports: true
       });
+      target.querySelectorAll(".rir-text").forEach(function (span) {
+        span.textContent = chemistry(span.textContent);
+      });
       return;
     }
     const fallback = document.createElement("p");
@@ -535,28 +551,31 @@
     elements["free-answer"].value = "";
     elements["submit-button"].disabled = true;
 
+    elements["choice-mode"].hidden = !options.length;
     if (options.length) {
+      // The answer key is private. Only the public stem can force one choice.
+      const single = /(?:单选题|单项选择题|[（(]单选[）)]|只选一项)/.test(assignment.question.stem_text);
+      elements["choice-label"].textContent = single ? "选择一项" : "可选一项或多项";
+      elements["choice-count"].textContent = "";
+      elements["answer-options"].setAttribute("role", single ? "radiogroup" : "group");
       elements["answer-options"].hidden = false;
       elements["free-answer-field"].hidden = true;
       const fragment = document.createDocumentFragment();
       options.forEach(function (option) {
         const label = document.createElement("label");
         label.className = "option-label";
-        const radio = document.createElement("input");
-        radio.type = "radio";
-        radio.name = "answer-option";
-        radio.value = option.key;
-        radio.addEventListener("change", function () {
-          state.draftAnswer = radio.value;
-          syncSubmitButton();
-        });
+        const input = document.createElement("input");
+        input.type = single ? "radio" : "checkbox";
+        input.name = "answer-option";
+        input.value = option.key;
+        input.addEventListener("change", collectChoices);
         const key = document.createElement("span");
         key.className = "option-key";
         key.textContent = option.key;
         const copy = document.createElement("span");
         copy.className = "option-copy";
         appendPublicContent(copy, option.value);
-        label.append(radio, key, copy);
+        label.append(input, key, copy);
         fragment.appendChild(label);
       });
       elements["answer-options"].appendChild(fragment);
@@ -564,8 +583,19 @@
       elements["answer-options"].hidden = true;
       elements["free-answer-field"].hidden = false;
       const kind = String(assignment.response_kind || "").toLowerCase();
-      elements["free-answer-label"].textContent = kind === "numeric" ? "数值与单位" : "你的作答";
+      const printed = assignment.question.stem_text.match(/_{2,}\s*(mL|nm|mol)(?=\s*(?:$|[。；，,()（）]))/);
+      elements["free-answer-label"].textContent = printed && kind === "numeric"
+        ? `填写数值（题目已标注 ${printed[1]}）` : "你的作答";
+      elements["free-answer"].placeholder = kind === "orbital" ? "电子数可用普通数字或上标"
+        : kind === "numeric" ? "按题目要求填写最终结果" : "在这里写下你的思路";
     }
+  }
+
+  function collectChoices() {
+    const checked = elements["answer-options"].querySelectorAll("input:checked");
+    state.draftAnswer = Array.from(checked, input => input.value).join("");
+    elements["choice-count"].textContent = checked.length > 1 ? `已选 ${state.draftAnswer}` : "";
+    syncSubmitButton();
   }
 
   function normalizeOptions(options) {
@@ -590,7 +620,7 @@
 
   function appendPublicContent(target, value) {
     if (typeof value === "string" || typeof value === "number") {
-      target.textContent = String(value);
+      target.textContent = chemistry(value);
       return;
     }
     const paragraphs = stemBlocksToParagraphs(value);
@@ -604,7 +634,7 @@
 
   async function submitCurrentAnswer(event) {
     if (event) event.preventDefault();
-    if (!state.assignment || !state.sessionId || !state.draftAnswer.trim()) return;
+    if (state.busy || !state.assignment || !state.sessionId || !state.draftAnswer.trim()) return;
     hideInlineError(elements["answer-error"]);
     const submissionId = state.pendingSubmissionId || makeOpaqueId("submission");
     state.pendingSubmissionId = submissionId;
@@ -621,7 +651,7 @@
         }
       });
       state.pendingSubmissionId = "";
-      renderSubmissionResult(result);
+      await renderSubmissionResult(result);
     } catch (error) {
       showInlineError(elements["answer-error"], messageForError(error));
       announce("提交失败，答案已保留");
@@ -644,13 +674,12 @@
 
     if (submittedPhase === "held_out" && (returnedPhase === "report" || isReportPayload(result))) {
       if (isReportPayload(result)) renderReport(result.report || result);
-      else fetchReport();
+      else return fetchReport();
       return;
     }
 
     if (phase === "diagnostic" || phase === "held_out") {
-      renderNeutralSubmission(result, phase);
-      return;
+      return renderNeutralSubmission();
     }
 
     if (canRevealCorrectness(submittedPhase)) {
@@ -665,9 +694,11 @@
     return phase === "learning";
   }
 
-  function renderNeutralSubmission(_result, phase) {
-    const title = phase === "held_out" ? "验证作答已记录" : "作答已记录";
-    showCheckpoint(title, "", "继续", continueAfterSubmission);
+  function renderNeutralSubmission() {
+    // The answer is committed. A failed GET must retry only the next step.
+    state.assignment = null;
+    state.draftAnswer = "";
+    return continueAfterSubmission();
   }
 
   function renderPracticeFeedback(result) {
@@ -682,7 +713,12 @@
     }
     elements["checkpoint-content"].replaceChildren();
     appendFeedback(elements["checkpoint-content"], result.feedback || result.summary);
-    elements["continue-button"].textContent = "继续";
+    if (result.status === "deferred") {
+      appendParagraph(elements["checkpoint-content"], "这道题没有自动判分，不影响本次结果。复盘时可核对参考答案。");
+    }
+    renderProgress(null);
+    elements["stage-subtitle"].textContent = "";
+    elements["continue-button"].textContent = "进入验证";
     state.continueAction = continueAfterSubmission;
     elements["checkpoint-panel"].hidden = false;
     focusCurrentView();
@@ -695,8 +731,7 @@
       renderAssignment(queued, {phase: queued.phase, synthetic: state.synthetic});
       return;
     }
-    if (state.phase === "report") fetchReport();
-    else advanceSession();
+    return state.phase === "report" ? fetchReport() : advanceSession();
   }
 
   async function advanceSession() {
@@ -742,7 +777,7 @@
     appendLearningContent(elements["learning-context"], payload);
     elements["learning-context"].hidden = false;
     state.learningActionId = typeof payload.action_id === "string" ? payload.action_id : "";
-    showCheckpoint("准备好后继续", "", "继续练习", acknowledgeLearning, true);
+    showCheckpoint("", "", payload.has_practice === false ? "进入验证" : "继续练习", acknowledgeLearning, true);
   }
 
   async function acknowledgeLearning() {
@@ -768,7 +803,7 @@
       const next = await request(`/api/demo/sessions/${state.sessionId}/next`, {method: "GET"});
       renderPayload(next);
     } catch (error) {
-      showDegraded(messageForError(error), acknowledgeLearning);
+      showDegraded(messageForError(error), state.learningActionId ? acknowledgeLearning : advanceSession);
     } finally {
       setBusy(false);
     }
@@ -778,7 +813,7 @@
     if (!source || typeof source !== "object") return false;
     return Boolean(
       source.feedback || source.summary || source.explanation
-      || source.recommendation || source.recommendations
+      || source.recommendation || source.recommendations || source.video_reference
     );
   }
 
@@ -792,6 +827,7 @@
       if (title) appendHeading(target, title, "h3");
       appendFeedback(target, source.feedback || source.summary);
     }
+    if (source.video_reference) appendVideoReference(target, source.video_reference);
     const recommendations = Array.isArray(source.recommendations)
       ? source.recommendations
       : Array.isArray(source.recommendation)
@@ -800,7 +836,8 @@
           ? [source.recommendation]
           : [];
     recommendations.forEach(function (recommendation) {
-      if (!recommendation || typeof recommendation !== "object") return;
+      // A resumed Pilot 01 checkpoint may still contain a stale numbered link.
+      if (!recommendation || !safeLearningUrl(recommendation.url)) return;
       const item = document.createElement("section");
       item.className = "learning-recommendation";
       appendHeading(item, firstString(recommendation.title, "学习资源"), "h4");
@@ -853,17 +890,31 @@
   }
 
   function appendExplanation(target, explanation) {
-    appendHeading(target, firstString(explanation.title, "本次诊断讲解"), "h3");
-    if (explanation.status === "offline_fallback") {
-      const status = document.createElement("p");
-      status.className = "learning-status";
-      status.textContent = "当前使用本地讲解模板";
-      target.appendChild(status);
+    const example = explanation.example;
+    if (!example) {
+      // Older saved sessions have only the preformatted explanation.
+      appendParagraph(target, explanation.diagnosis || "");
+      appendParagraph(target, lines(explanation.worked_example || ""));
+      if (!explanation.worked_example) appendLabeledList(target, "解题思路", explanation.causal_chain);
+      return;
     }
-    appendLabeledText(target, "诊断结论", explanation.diagnosis);
-    appendLabeledText(target, "题目代入", explanation.worked_example);
-    appendLabeledList(target, "因果链", explanation.causal_chain);
-    appendLabeledList(target, "应试步骤", explanation.exam_strategy);
+    const counts = example.counts;
+    const summary = document.createElement("p");
+    summary.className = "lesson-result";
+    summary.textContent = `诊断共 ${counts.total} 题，答对 ${counts.correct} 题` +
+      (counts.deferred ? `，${counts.deferred} 题未判分` : "") + "。";
+    target.appendChild(summary);
+    const exampleBlock = document.createElement("section");
+    exampleBlock.className = "example";
+    appendHeading(exampleBlock, example.topic, "h3");
+    appendParagraph(exampleBlock, lines(example.prompt));
+    const source = document.createElement("small");
+    source.textContent = example.source;
+    exampleBlock.appendChild(source);
+    target.appendChild(exampleBlock);
+    appendHeading(target, "解题思路", "h3");
+    example.steps.forEach(step => appendParagraph(target, lines(step)));
+    if (example.conclusion) appendLabeledText(target, "参考答案", chemistry(example.conclusion));
   }
 
   function appendHeading(target, text, tagName) {
@@ -885,7 +936,7 @@
     if (!Array.isArray(values) || !values.length) return;
     const wrapper = document.createElement("div");
     wrapper.className = "learning-list";
-    appendHeading(wrapper, label, "h4");
+    if (label) appendHeading(wrapper, label, "h4");
     const list = document.createElement("ol");
     values.forEach(function (value) {
       if (typeof value !== "string" || !value.trim()) return;
@@ -942,15 +993,30 @@
   }
 
   function safeLearningUrl(value) {
-    if (typeof value !== "string" || !value.trim()) return "";
-    try {
-      const url = new URL(value, location.origin);
-      const allowed = url.protocol === "https:"
-        && (url.hostname === "www.bilibili.com" || url.hostname === "bilibili.com" || url.hostname === "b23.tv");
-      return allowed ? url.href : "";
-    } catch (_error) {
-      return "";
-    }
+    return typeof value === "string" && /^\/api\/demo\/courses\/[a-f0-9]{24}$/.test(value)
+      ? value : "";
+  }
+
+  function appendVideoReference(target, course) {
+    const href = safeLearningUrl(course.url);
+    const seconds = finiteNumber(course.duration_seconds);
+    if (!href || !course.title || !seconds) return;
+    const panel = document.createElement("details");
+    panel.className = "learning-recommendation video-reference";
+    const summary = document.createElement("summary");
+    const name = document.createElement("span");
+    name.textContent = course.title;
+    summary.append("课后选看", name);
+    panel.appendChild(summary);
+    appendParagraph(panel, `全长 ${formatDuration(seconds)}，未定位具体片段。可跳过，不影响验证。`);
+    const link = document.createElement("a");
+    link.className = "learning-link";
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "在 B 站观看 ↗";
+    panel.appendChild(link);
+    target.appendChild(panel);
   }
 
   async function fetchReport() {
@@ -987,58 +1053,95 @@
     state.assignment = null;
     state.queuedAssignment = null;
     syncSynthetic(report);
+    elements["current-topic"].textContent = report.node || elements["current-topic"].textContent;
+    updateStageUi("report");
+    renderTiming(null);
     showView("report");
     hideInlineError(elements["report-error"]);
 
-    const stateLabel = firstString(report.state_label, report.status);
-    elements["report-state"].textContent = stateLabel || "";
-    const outcome = REPORT_OUTCOME_COPY[report.outcome] || "";
-    elements["report-outcome"].textContent = firstString(outcome, stateLabel, "本次学习已记录");
+    const outcome = REPORT_OUTCOME_COPY[report.outcome] || "本次学习已记录";
+    const check = report.verification;
+    elements["report-outcome"].textContent = check && check.total > 0
+      ? `${outcome} · 验证题共 ${check.total} 道，答对 ${check.correct} 道` : outcome;
+
+    const dates = [];
+    const scheduled = report.review_due_at && formatDateTime(report.review_due_at);
+    const weekly = report.seven_day_review_at && formatDateTime(report.seven_day_review_at);
+    if (scheduled && scheduled !== weekly) dates.push(["按掌握情况复习", scheduled]);
+    if (weekly) dates.push(["一周后回顾", weekly]);
+    dates.sort((a, b) => a[1].localeCompare(b[1]));
+    renderMetrics(dates, elements["review-dates"]);
+    elements["review-section"].hidden = !dates.length;
 
     const metrics = [];
-    const mastery = finiteNumber(report.mastery_probability);
-    if (mastery !== null) metrics.push(["掌握概率", formatPercent(mastery)]);
-    const delta = finiteNumber(report.delta);
-    if (delta !== null) metrics.push(["本次画像变化", formatDelta(delta)]);
     const evidence = finiteNumber(report.evidence_count);
-    if (evidence !== null) metrics.push(["有效证据", `${Math.max(0, Math.round(evidence))} 条`]);
-    if (report.as_of) metrics.push(["画像时间", formatDateTime(report.as_of)]);
-    if (report.review_due_at) metrics.push(["建议复习", formatDateTime(report.review_due_at)]);
-    if (report.seven_day_review_at) metrics.push(["7 日复习", formatDateTime(report.seven_day_review_at)]);
-    renderMetrics(metrics);
+    if (evidence !== null) metrics.push(["本次计入的作答", `${Math.max(0, Math.round(evidence))} 道`]);
+    renderMetrics(metrics, elements["report-metrics"]);
     const hasBelief = renderBelief(report.belief);
-    const hasGuidance = renderReportGuidance(report.error_summary, report.reinforcement_plan);
-
-    elements["report-empty"].hidden = Boolean(metrics.length || hasBelief || hasGuidance);
+    elements["profile-estimate"].open = false;
+    elements["profile-estimate"].hidden = !hasBelief;
+    renderQuestionReview(report.review_items || []);
+    const hasGuidance = renderReportGuidance(report.error_summary, report.reinforcement_plan, report);
+    elements["report-empty"].hidden = hasBelief || hasGuidance || Boolean(check && check.total);
     state.sessionId = "";
     localStorage.removeItem(STORAGE.session);
     elements["resume-panel"].hidden = true;
     announce("复盘已生成");
   }
 
-  function renderReportGuidance(errorSummary, reinforcementPlan) {
-    const target = elements["report-guidance-content"];
+  function renderQuestionReview(rows) {
+    const target = elements["question-review"];
     target.replaceChildren();
-    if (!errorSummary && !reinforcementPlan) {
-      elements["report-guidance"].hidden = true;
-      return false;
-    }
-    if (errorSummary && typeof errorSummary === "object") {
-      const failed = finiteNumber(errorSummary.failed_held_out);
-      const total = finiteNumber(errorSummary.total_held_out);
-      if (failed !== null && total !== null) {
-        appendParagraph(target, `独立验证 ${Math.round(failed)} / ${Math.round(total)} 道尚未通过。`);
+    target.hidden = !rows.length;
+    const phases = {diagnostic: "诊断", practice: "随堂练习", held_out: "独立验证"};
+    for (const status of ["incorrect", "unscored"]) {
+      const group = rows.filter(row => row.status === status)
+        .sort((a, b) => Number(b.phase === "held_out") - Number(a.phase === "held_out"));
+      if (!group.length) continue;
+      const title = status === "incorrect" ? "错题" : "未判分 · 自查";
+      appendHeading(target, `${title} · ${group.length} 道`, "h3");
+      for (const row of group) {
+        const fold = document.createElement("details");
+        const summary = document.createElement("summary");
+        const phase = phases[row.phase] || "本轮";
+        const titleText = chemistry(row.prompt).split(/A[.．、]/, 1)[0].replace(/\s+/g, " ").trim();
+        summary.textContent = `${phase} · ${titleText.slice(0, 32)}${titleText.length > 32 ? "…" : ""}`;
+        fold.appendChild(summary);
+        const question = document.createElement("div");
+        question.className = "question-content";
+        if (row.stem_blocks && row.stem_blocks.length) {
+          renderRirZone(stemBlocksToParagraphs(row.stem_blocks), question);
+        } else appendParagraph(question, lines(row.prompt));
+        fold.appendChild(question);
+        appendLabeledText(fold, "参考答案", chemistry(row.reference || "暂无已核对的答案"));
+        row.steps.forEach(step => appendParagraph(fold, lines(step)));
+        const source = document.createElement("small");
+        source.textContent = row.source;
+        fold.appendChild(source);
+        target.appendChild(fold);
       }
     }
-    if (reinforcementPlan && typeof reinforcementPlan === "object") {
-      appendParagraph(target, reinforcementPlan.summary || "继续补强后再用不同题族验证。");
-      appendLabeledList(target, "补强顺序", reinforcementPlan.steps);
+  }
+
+  function renderReportGuidance(errorSummary, reinforcementPlan, report) {
+    const target = elements["report-guidance-content"];
+    target.replaceChildren();
+    const topics = report.review_topics || [];
+    if (topics.length) appendParagraph(target, `本次错题涉及${topics.join("、")}。`);
+    const misses = (report.review_items || []).filter(item => item.status === "incorrect");
+    if (misses.length) {
+      const phase = misses.some(item => item.phase === "held_out") ? "独立验证的" : "";
+      appendParagraph(target, `先重做${phase}错题，再对照参考答案和解析。`);
+    } else if (report.outcome === "verified") {
+      appendParagraph(target, `隔几天再做一道${report.node || "同考点"}的新题，看看能否独立完成。`);
+    } else if (reinforcementPlan || errorSummary) {
+      appendParagraph(target, "换一道同考点的题，独立做一遍。");
     }
     elements["report-guidance"].hidden = !target.childNodes.length;
     return Boolean(target.childNodes.length);
   }
 
-  function renderMetrics(metrics) {
+  function renderMetrics(metrics, target) {
     const fragment = document.createDocumentFragment();
     metrics.forEach(function (entry) {
       const term = document.createElement("dt");
@@ -1047,7 +1150,7 @@
       detail.textContent = entry[1];
       fragment.append(term, detail);
     });
-    elements["report-metrics"].replaceChildren(fragment);
+    target.replaceChildren(fragment);
   }
 
   function renderBelief(rawBelief) {
@@ -1057,7 +1160,7 @@
       elements["belief-section"].hidden = true;
       return false;
     }
-    const labels = {M: "已掌握", P: "前置缺口", C: "概念混淆", U: "证据不足"};
+    const labels = {M: "掌握", P: "前置缺口", C: "概念混淆", U: "证据不足"};
     const fragment = document.createDocumentFragment();
     belief.forEach(function (entry) {
       const row = document.createElement("div");
@@ -1069,7 +1172,8 @@
       bar.value = entry.value;
       bar.setAttribute("aria-label", label.textContent);
       const output = document.createElement("output");
-      output.textContent = formatPercent(entry.value);
+      output.textContent = entry.value < 0.05 ? "<5%" : entry.value >= 0.95 ? "≥95%"
+        : `约 ${Math.round(entry.value * 10) * 10}%`;
       row.append(label, bar, output);
       fragment.appendChild(row);
     });
@@ -1130,32 +1234,34 @@
       elements["phase-progress"].max = total;
       elements["phase-progress"].value = Math.min(total, Math.max(0, current));
       elements["phase-progress"].hidden = false;
-      elements["phase-progress-label"].textContent = label || `${Math.round(current)} / ${Math.round(total)}`;
+      elements["phase-progress-label"].textContent = state.phase === "diagnostic"
+        ? `已完成 ${current} 题 · 最多 ${total} 题`
+        : label || `第 ${Math.min(current + 1, total)} 题 · 共 ${total} 题`;
     } else {
       elements["phase-progress"].hidden = true;
       elements["phase-progress-label"].textContent = label;
     }
   }
 
-  function renderTiming(timing) {
+  let timer;
+  function renderTiming(timing, frozen = false) {
+    clearInterval(timer);
     if (!timing || typeof timing !== "object") {
       elements["server-timing"].textContent = "";
       return;
     }
-    const parts = [];
-    const elapsedSeconds = finiteNumber(timing.elapsed_seconds ?? timing.elapsed_sec);
-    const remainingSeconds = finiteNumber(timing.remaining_seconds ?? timing.remaining_sec);
-    const elapsedMinutes = finiteNumber(timing.elapsed_minutes);
-    const remainingMinutes = finiteNumber(timing.remaining_minutes);
-    const budgetMinutes = finiteNumber(timing.budget_minutes);
-    const expected = finiteNumber(timing.expected_minutes ?? timing.phase_budget_minutes);
-    if (elapsedSeconds !== null) parts.push(`已用 ${formatDuration(elapsedSeconds)}`);
-    else if (elapsedMinutes !== null) parts.push(`已用 ${formatDuration(elapsedMinutes * 60)}`);
-    if (remainingSeconds !== null) parts.push(`剩余 ${formatDuration(remainingSeconds)}`);
-    else if (remainingMinutes !== null) parts.push(`剩余 ${formatDuration(remainingMinutes * 60)}`);
-    else if (expected !== null) parts.push(`本阶段约 ${formatDuration(expected * 60)}`);
-    else if (budgetMinutes !== null) parts.push(`本档 ${formatDuration(budgetMinutes * 60)}`);
-    elements["server-timing"].textContent = parts.join(" · ");
+    const remaining = finiteNumber(timing.remaining_minutes);
+    const elapsed = finiteNumber(timing.elapsed_minutes);
+    const budget = finiteNumber(timing.budget_minutes);
+    const minutes = remaining ?? (budget !== null && elapsed !== null ? budget - elapsed : null);
+    const deadline = Date.now() + minutes * 60000;
+    function update() {
+      const left = Math.ceil((deadline - Date.now()) / 60000);
+      elements["server-timing"].textContent = minutes === null ? "" : left > 0 ? `剩余约 ${left} 分钟` : "本档时间已到";
+      if (left <= 0) clearInterval(timer);
+    }
+    update();
+    if (!frozen && minutes > 0) timer = setInterval(update, 10000);
   }
 
   function showCheckpoint(title, message, buttonLabel, action, preserveLearning) {
@@ -1207,11 +1313,15 @@
   }
 
   function showView(name) {
+    if (name === "setup") renderTiming(null);
     const map = {
       setup: elements["setup-view"],
       session: elements["session-view"],
       report: elements["report-view"]
     };
+    elements["study-rail"].hidden = name === "setup";
+    elements["local-note"].hidden = name === "session";
+    elements["pause-button"].hidden = name !== "session";
     Object.values(map).forEach(function (view) { view.hidden = true; });
     if (map[name]) map[name].hidden = false;
     window.scrollTo({top: 0, left: 0, behavior: "auto"});
@@ -1240,6 +1350,7 @@
 
   function setBusy(busy, label) {
     state.busy = busy;
+    elements["answer-fieldset"].disabled = busy;
     elements["loading-strip"].hidden = !busy;
     elements["loading-strip"].setAttribute("aria-hidden", busy ? "false" : "true");
     elements["loading-label"].textContent = label || "加载中";
@@ -1303,7 +1414,7 @@
   function messageForError(error) {
     const status = error && error.status;
     if (status === 404) return "这段进度暂时不可用。";
-    if (status === 409) return "会话状态已变化，请重新获取。";
+    if (status === 409) return "进度或题目已变化。若无法恢复，请返回设置开始新一轮。";
     if (status === 422) return "提交内容不完整，请检查后重试。";
     if (status === 429) return "请求较多，请稍后重试。";
     if (status === 408) return "请求超时，答案和进度仍保留在当前页面。";
@@ -1328,19 +1439,9 @@
   }
 
   function finiteNumber(value) {
+    if (value === null || value === undefined || value === "") return null;
     const number = typeof value === "number" ? value : Number(value);
     return Number.isFinite(number) ? number : null;
-  }
-
-  function formatPercent(value) {
-    const normalized = value > 1 ? value / 100 : value;
-    return `${Math.round(Math.min(1, Math.max(0, normalized)) * 100)}%`;
-  }
-
-  function formatDelta(value) {
-    const points = Math.round(value * 1000) / 10;
-    const sign = points > 0 ? "+" : "";
-    return `${sign}${points} 个百分点`;
   }
 
   function formatDuration(seconds) {
@@ -1355,10 +1456,7 @@
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return String(value);
     return new Intl.DateTimeFormat("zh-CN", {
-      month: "numeric",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit"
+      year: "numeric", month: "2-digit", day: "2-digit"
     }).format(date);
   }
 

@@ -1,81 +1,42 @@
 ---
-license: cc-by-nc-4.0
-task_categories:
-- question-answering
-- text-generation
-language:
-- zh
+license: other
+license_name: yher-source-specific
+license_link: https://github.com/Chris-TLC/YHer-Chemistry/blob/main/NOTICE
+language: [zh]
+tags: [chemistry, education, adaptive-testing, gaokao]
 pretty_name: YHer Chemistry Question Bank
-size_categories:
-- 1K<n<10K
-tags:
-- chemistry
-- education
-- gaokao
-- adaptive-testing
-- knowledge-tracing
-- question-bank
+configs:
+- config_name: items_v4
+  default: true
+  data_files:
+  - split: train
+    path: items_v4/train-00000-of-00001.parquet
+- config_name: knowledge_graph
+  data_files:
+  - split: train
+    path: knowledge_graph/train-00000-of-00001.parquet
 ---
 
 # YHer Chemistry Question Bank
 
-The data layer of an evidence-bound diagnostic learning system for Shanghai high-school chemistry ([Chris-TLC/YHer-skill](https://github.com/Chris-TLC/YHer-skill)).
+上海高中化学试题与知识图谱。`items_v4` 包含完整 v4.1 题库，`knowledge_graph` 存放知识节点。题目按来源整理，诊断使用更小的审核子集。
 
-Every record in this dataset is derived from publicly released Shanghai gaokao and mock examination papers through deterministic mechanical structuring: text extraction, layout repair, and answer alignment. No content is model-generated.
+This snapshot contains 3,329 structured items from 155 groups of Shanghai high school chemistry exams and school papers. The graph contains 135 nodes. Neither configuration includes student responses.
 
-## What's inside
-
-The dataset ships in two configs:
-
-| Config | Records | Content |
-|---|---|---|
-| `items_v4` | 3,329 | Structured exam items (block-level schema v4), each with stem, analysis, answer blocks, scoring rubric, knowledge-graph links, and answer-verification status |
-| `knowledge_graph` | 135 | Chemistry knowledge-graph nodes with prerequisites, question types, exam points, and video-resource links |
-
-Companion files in the source repository: an R5 serviceability whitelist (2,526 ledger rows, 1,202 serviceable), asset transcription tables (10,102 rows), and a media-reference map (13,171 rows).
-
-## Record structure (items_v4)
-
-Each item record contains:
-
-- `item_id` — SHA-1-derived unique key
-- `group_key`, `section_num`, `q_num` — paper and position identifiers
-- `source_path`, `answer_source_path` — provenance of stem and answer key
-- `analysis_blocks`, `answer_blocks_effective` — block-level text with types: `text`, `latex`, `omml`, `image`, `table`
-- `rubric` — scoring rules with keywords and must-have flags
-- `answer_verification` — credibility verdict from the source pipeline
-- `kg_nodes` — links into the 135-node knowledge graph
-- `r5_serve`, `r5_reason` — service whitelist status (1,202 of 3,329 items serviceable)
-
-## Intended uses
-
-- **Adaptive testing and diagnostic modeling** on real, structured exam items
-- **Question-generation evaluation** — this bank served as the reference set for a five-round blind distinguishability study
-- **Knowledge tracing** — items link into a prerequisite-structured knowledge graph
-- **OCR and extraction benchmarking** on exam documents with complex layout and notation
-
-## What this dataset is not
-
-- **Not original creation.** Items are mechanically restructured from exam content, not manually re-authored. 926 of 3,329 items (27.8%) lack a separately sourced answer key path.
-- **No student data.** No student response data is included. No claim in the companion system rests on learner data.
-- **Non-commercial license.** The dataset is licensed under CC BY-NC 4.0. Code in the source repository is MIT-licensed.
-
-## Building from source
-
-```bash
-python3 scripts/make_hf_dataset.py --sample-only          # local 55-item sample
-python3 scripts/make_hf_dataset.py --push <dataset-id>    # build and push (needs HF token)
+```python
+from datasets import load_dataset
+repo = 'Chris-TLC/yher-chemistry-question-bank'
+items = load_dataset(repo, 'items_v4', split='train')
+graph = load_dataset(repo, 'knowledge_graph', split='train')
 ```
 
-## Citation
+## Reading the data
 
-```bibtex
-@misc{yher-chemistry-question-bank,
-  title = {YHer Chemistry Question Bank: Shanghai High-School Chemistry Exam Items with Knowledge-Graph Links},
-  author = {Tu, Licheng},
-  year = {2026},
-  howpublished = {Hugging Face dataset},
-  url = {https://huggingface.co/datasets/Chris-TLC/yher-chemistry-question-bank},
-  license = {CC BY-NC 4.0}
-}
-```
+- `data/chemistry_v4_1_3329.jsonl` retains native nested blocks and all source fields. In Parquet, decode `stem_blocks`, `analysis_blocks` and `answer_blocks_effective` with `json.loads` to preserve mixed block types. Other fields use native columns. The configuration name stays `items_v4` for compatibility.
+- `item_id` identifies one record in this snapshot. Paper and question numbers can repeat. `source_path` and `answer_source_path` are provenance references. 926 records have no separate answer source path.
+- Of 2,526 reviewed items, 1,202 have `r5_serve=true`. Missing ledger entries default to false. Trusted alignment reduces the catalog to 973 items. Of the 399 that support deterministic grading, 376 remain after the student app holds back families pending review. These counts describe engineering filters. They do not measure student outcomes.
+- `knowledge_graph` links nodes to prerequisites, topics and resources. `manifest.json` provides file hashes and counts.
+
+## Rights and scope
+
+The [project](https://github.com/Chris-TLC/YHer-Chemistry) licenses its own software under MIT. Exam questions, diagrams, answer keys, explanations and third-party media retain their respective rights. Check permissions for the material you intend to reuse. No blanket license is granted for third-party content, including the sample.

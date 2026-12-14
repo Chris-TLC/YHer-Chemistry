@@ -67,7 +67,7 @@ def validate_suite(
     _require(episode_count == 32, "suite must contain exactly 32 episodes")
     _require(len(planned_nodes) == 28, "suite plan must cover exactly 28 distinct nodes")
 
-    actual_catalog = catalog or ItemCatalog.from_default_data()
+    actual_catalog = (catalog or ItemCatalog.from_default_data()).for_study()
     open_nodes = set(actual_catalog.open_nodes())
     closed_planned = sorted(planned_nodes - open_nodes)
     extra_open = sorted(open_nodes - planned_nodes)

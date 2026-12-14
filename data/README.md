@@ -1,13 +1,16 @@
 # Data Assets
 
-This directory contains the **public data** of YHer Chemistry: the question bank, the knowledge graph, and the asset transcription tables. The full data ships with the repository as JSONL; a readable 55-item sample lives in `samples/`, and a Hugging Face dataset mirror is published at [`Chris-TLC/yher-chemistry-question-bank`](https://huggingface.co/datasets/Chris-TLC/yher-chemistry-question-bank).
+当前服务读取 **v4.1**。完整题库保留所有 3,329 行。诊断另按质量和判分条件筛选。权利范围见 [NOTICE](../NOTICE)。
+
+The current local catalog reads v4.1. See the [55-item sample](samples/), [source and filter notes](#sources-and-filters) and [candidate dataset card](../docs/hf_dataset_card.md). The hosted snapshot may differ from the local export.
 
 ## File manifest
 
 | File | Size | Description |
 |---|---|---|
-| `item_bank/v4/chemistry_v4_3329.jsonl` | 20 MB / 3,329 items | WS3 structured items (block schema v4), the single service source |
-| `item_bank/v4/chemistry_v4_1_3329.jsonl` | 20 MB / 3,329 items | v4.1 revision (answer-verification semantics corrected, Batch 7 applied) |
+| `item_bank/v4/chemistry_v4_3329.jsonl` | 20 MB / 3,329 items | Historical v4 snapshot |
+| `item_bank/v4/chemistry_v4_1_3329.jsonl` | 20 MB / 3,329 items | Current service source, v4.1 |
+| `item_bank/chemistry_v3_6695.jsonl` | 6,438 rows | Historical metadata used for alignment |
 | `item_bank/v4/usability_r5_v1.jsonl` | 660 KB / 2,526 rows | **R5 usability whitelist**: per-item service permission (1,202 items serviceable) |
 | `item_bank/v4/service_exclusions.jsonl` | 4 KB | Permanent exclusion list for items unrecoverable at the source |
 | `item_bank/v4/ws2_asset_transcripts_v1.jsonl` | 8.8 MB / 10,102 rows | Figure-asset transcriptions (formulas → LaTeX, illustrations → structured descriptions) |
@@ -46,29 +49,25 @@ One item object per line:
 
 **Block types** (`para[].type`): `text` / `latex` / `omml` (WMF images; the LaTeX lives in `ws2_omml_latex_cache`) / `image` (asset hash) / `table`.
 
-## Service pool (R5) rules
+## Sources and filters
 
-```
-load_service_pool() = item_bank_v4.loader with apply_r5=True by default
-  → serves only rows where r5_serve=true in usability_r5_v1.jsonl
-  → no ledger entry = not served
-audit / preview / regression channels set apply_r5=False explicitly to see the full 2,526 pool
-```
+| Source directory | Groups | Items |
+| --- | ---: | ---: |
+| Shanghai gaokao exams | 18 | 537 |
+| Mock exams | 129 | 2,546 |
+| Other high school papers | 8 | 246 |
 
-Currently **r5_serve=true = 1,202 items**.
+The 6,083 raw slices and the v4.1 Word extraction come from different pipelines. Use `item_id` within this snapshot. Paper, section and question numbers can repeat. `source_path` identifies the original file. 926 rows have no separate `answer_source_path`. This field alone cannot establish whether an answer is correct.
 
-## Copyright and licensing
+Of 3,329 records, 2,526 appear in the R5 review ledger. `load_service_pool()` returns the 1,202 allowed rows. Missing decisions default to excluded. The catalog retains 973 trusted alignments across 963 families, with deterministic grading available for 399 items. `ItemCatalog.from_default_data().for_study()` holds back families pending review, leaving 376 deterministic candidates. The demo opens 24 nodes with at least five independent deterministic families each.
 
-- Items come from publicly released Shanghai gaokao and mock examinations; this repository contains a **mechanical structuring** of exam content (text extraction, layout repair, answer alignment), not original creation.
-- Code and data-processing scripts: MIT. Question-bank data ships with the repository; the knowledge graph, transcription tables, and alignment information are project-built assets.
-- Online mirror: Hugging Face `Chris-TLC/yher-chemistry-question-bank` (dataset card included).
+## Local export
 
-## Building
+From the repository root, choose a new output directory for each run. The sample needs only Python. The full build also needs `pyarrow`.
 
 ```bash
-# Readable sample (55 items)
-python3 scripts/make_hf_dataset.py --sample-only
-
-# Hugging Face dataset build (requires an HF token)
-python3 scripts/make_hf_dataset.py --push <dataset-id>
+python3 scripts/make_hf_dataset.py --sample-only --output dist/sample-v4.1
+python3 scripts/make_hf_dataset.py --build --output dist/hf-v4.1
 ```
+
+The full build writes JSONL, a checksum manifest and separate `items_v4` and `knowledge_graph` Parquet configurations. The [dataset card](../docs/hf_dataset_card.md) documents the JSON-encoded block columns. Both commands run locally without uploading files. Check permissions for the intended use before redistributing source material, including samples. The MIT license covers original software and processing scripts.

@@ -7,7 +7,10 @@
   "planned_node_count": 28,
   "current_open_node_count_at_authoring": 27,
   "current_closed_planned_nodes": [
-    "化学反应速率"
+    "化学反应速率",
+    "同分异构体",
+    "基本操作",
+    "芳香烃"
   ],
   "matrix_rule": "3 budgets x 4 outcomes x 2 scenarios",
   "planned_nodes": [

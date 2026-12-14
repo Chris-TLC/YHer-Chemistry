@@ -41,7 +41,7 @@ if ! "$PYTHON_BIN" -c 'import fastapi, numpy, openai, uvicorn, yaml' >/dev/null 
 fi
 
 export PYTHONPATH="$ROOT_DIR${PYTHONPATH:+:$PYTHONPATH}"
-export YHER_ENABLE_PAID_LLM="${YHER_ENABLE_PAID_LLM:-1}"
+export YHER_ENABLE_PAID_LLM="${YHER_ENABLE_PAID_LLM:-0}"
 
 UVICORN_CMD=(
   "$PYTHON_BIN" -m uvicorn apps.demo_api:app
@@ -49,7 +49,7 @@ UVICORN_CMD=(
   --port "${YHER_DEMO_PORT:-8700}"
   --workers 1
 )
-if [[ -f "$ROOT_DIR/.env" ]]; then
+if [[ "$YHER_ENABLE_PAID_LLM" == "1" && -f "$ROOT_DIR/.env" ]]; then
   UVICORN_CMD+=(--env-file "$ROOT_DIR/.env")
 fi
 

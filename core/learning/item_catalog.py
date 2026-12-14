@@ -1,6 +1,6 @@
 """R5-only item catalog with trusted v3 metadata and content-family deduplication.
 
-The v4 record owns every student-visible stem and every answer key.  A trusted
+The v4 record owns every base stem and every answer key.  A trusted
 v3 alignment may supply only difficulty, question type, and display options.
 Unaligned R5 rows stay measurable in ``CatalogStats`` but can never be served.
 """
@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
 from core.data.item_bank_v4 import V4_MANIFEST, V4_USABILITY_R5, iter_service_items
+from .study_quality import SELF_CHECK, option_steps, pending_reason, with_context
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -70,19 +71,30 @@ class CatalogItem:
     @property
     def deterministic(self) -> bool:
         return (
-            self.scoring_mode in {"mcq", "numeric"}
+            self.scoring_mode in {"mcq", "numeric", "orbital"}
             and not self.has_media
             and self.answer_verification_status == "passed"
         )
 
     @property
+    def engine_type(self) -> str:
+        return "numeric" if self.scoring_mode in {"numeric", "orbital"} else "mcq"
+
+    @property
+    def review_reference(self) -> str:
+        """A checked key can exist without a worked solution. For completed reviews only."""
+        if self.answer_verification_status != "passed" or pending_reason(self):
+            return ""
+        return "；".join(self.answer_values)
+
+    @property
     def authoritative_solution(self) -> dict[str, Any] | None:
         """Return private teaching evidence only after answer review passed."""
-        if self.answer_verification_status != "passed" or not self.solution_steps:
+        if self.answer_verification_status != "passed" or not self.solution_steps or pending_reason(self):
             return None
         return {
             "answers": list(self.answer_values),
-            "solution_steps": list(self.solution_steps),
+            "solution_steps": option_steps(self) or list(self.solution_steps),
             "key_insight": self.solution_key_insight,
         }
 
@@ -232,6 +244,22 @@ class ItemCatalog:
             prerequisites=prerequisite_sets,
         )
 
+    def for_study(self) -> "ItemCatalog":
+        """Build a runtime view without modifying the archived R5 catalog."""
+        candidates = [with_context(item) for item in self.items.values()]
+        pending = {i.family_id: reason for i in candidates if (reason := pending_reason(i))}
+        bundled = V4_MANIFEST in self._metadata_paths
+        kept, rejected = [], dict(self.rejected)
+        for item in candidates:
+            if item.family_id in pending:
+                rejected[item.item_id] = pending[item.family_id]
+            elif bundled and item.llm_gradable and item.item_id not in SELF_CHECK:
+                rejected[item.item_id] = "not_standalone_practice_pool"
+            else:
+                kept.append(item)
+        return ItemCatalog(kept, r5_rows=self._r5_rows, rejected=rejected,
+                           metadata_paths=self._metadata_paths, prerequisites=self._prerequisites)
+
     def stats(self) -> CatalogStats:
         return CatalogStats(
             r5_rows=self._r5_rows,
@@ -310,7 +338,7 @@ def _content_family_ids(rows: Sequence[dict[str, Any]]) -> dict[str, str]:
 
 
 def _adapt_item(v4: dict[str, Any], v3: dict[str, Any], family_id: str) -> CatalogItem:
-    from core.learning.scoring import normalize_mcq, parse_scalar_answer
+    from core.learning.scoring import normalize_mcq, normalize_orbitals, parse_scalar_answer
 
     solution = v4.get("standard_solution") or {}
     verification = v4.get("answer_verification") or {}
@@ -329,6 +357,9 @@ def _adapt_item(v4: dict[str, Any], v3: dict[str, Any], family_id: str) -> Catal
         item_type, scoring_mode, numeric_unit = "mcq", "mcq", None
     elif display_type == "mcq":
         item_type, scoring_mode, numeric_unit = "mcq", "free_llm", None
+    elif (len(answer_values) == 1 and "电子排布" in str(v4.get("stem_text"))
+          and normalize_orbitals(answer_values[0])):
+        item_type, scoring_mode, numeric_unit = "orbital", "orbital", None
     elif parsed is not None:
         item_type, scoring_mode, numeric_unit = "numeric", "numeric", parsed.unit
     else:

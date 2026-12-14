@@ -187,7 +187,9 @@ def test_media_questions_fail_closed_until_a_safe_asset_route_exists(catalog: It
 
     assert media_scored
     assert all(item.deterministic is False for item in media_scored)
-    assert len(deterministic) == 400
+    # The former 400 included “45°C以下水浴加热” as a scalar.
+    assert len(deterministic) == 399
+    assert sum(i.deterministic for i in catalog.for_study().items.values()) == 376
     assert len(catalog.open_nodes()) == 27
     assert catalog.open_nodes()["氧化还原反应"] == 32
 
