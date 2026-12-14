@@ -2,7 +2,7 @@
 
 A structured question bank, knowledge graph, and adaptive diagnostic engine for Shanghai high school chemistry.
 
-[中文](README.md) · [Project page](https://chris-tlc.github.io/YHer-Chemistry/) · [Technical note](docs/pages/paper/YHer-Chemistry-en.pdf) · [Pilot results (Chinese)](docs/PILOT.md) · [Development notes (Chinese)](docs/writeup/chemistry.md)
+[中文](README.md) · [Project page](https://chris-tlc.github.io/YHer-Chemistry/) · [Hugging Face dataset](https://huggingface.co/datasets/Chris-TLC/yher-chemistry-question-bank) · [Technical note](docs/pages/paper/YHer-Chemistry-en.pdf) · [Pilot results (Chinese)](docs/PILOT.md) · [Development notes (Chinese)](docs/writeup/chemistry.md)
 
 **30-second replay** · What changes when a student enters 82 instead of 8.2 mL? [Follow the next question](https://chris-tlc.github.io/YHer-Chemistry/replay.html#mole), or inspect [early stopping](https://chris-tlc.github.io/YHer-Chemistry/replay.html#redox) and [a failed verification](https://chris-tlc.github.io/YHer-Chemistry/replay.html#iron). These browser replays use the real engine with scripted answers. The interface is in Chinese.
 

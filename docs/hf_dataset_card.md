@@ -19,6 +19,8 @@ configs:
 
 # YHer Chemistry Question Bank
 
+[GitHub](https://github.com/Chris-TLC/YHer-Chemistry) · [Project page](https://chris-tlc.github.io/YHer-Chemistry/)
+
 上海高中化学试题与知识图谱。`items_v4` 包含完整 v4.1 题库，`knowledge_graph` 存放知识节点。题目按来源整理，诊断使用更小的审核子集。
 
 This snapshot contains 3,329 structured items from 155 groups of Shanghai high school chemistry exams and school papers. The graph contains 135 nodes. Neither configuration includes student responses.

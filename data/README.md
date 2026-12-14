@@ -2,7 +2,7 @@
 
 当前服务读取 **v4.1**。完整题库保留所有 3,329 行。诊断另按质量和判分条件筛选。权利范围见 [NOTICE](../NOTICE)。
 
-The current local catalog reads v4.1. See the [55-item sample](samples/), [source and filter notes](#sources-and-filters) and [candidate dataset card](../docs/hf_dataset_card.md). The hosted snapshot may differ from the local export.
+The current local catalog reads v4.1. See the [55-item sample](samples/), [source and filter notes](#sources-and-filters) and [candidate dataset card](../docs/hf_dataset_card.md). The [Hugging Face dataset](https://huggingface.co/datasets/Chris-TLC/yher-chemistry-question-bank) may differ from the local export.
 
 ## File manifest
 

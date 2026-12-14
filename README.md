@@ -2,7 +2,7 @@
 
 上海高中化学结构化题库、知识图谱与自适应诊断引擎。
 
-[English](README.en.md) · [项目页](https://chris-tlc.github.io/YHer-Chemistry/) · [中文技术说明](docs/pages/paper/YHer-Chemistry-zh.pdf) · [试用记录](docs/PILOT.md) · [开发记录](docs/writeup/chemistry.md)
+[English](README.en.md) · [项目页](https://chris-tlc.github.io/YHer-Chemistry/) · [Hugging Face 数据集](https://huggingface.co/datasets/Chris-TLC/yher-chemistry-question-bank) · [中文技术说明](docs/pages/paper/YHer-Chemistry-zh.pdf) · [试用记录](docs/PILOT.md) · [开发记录](docs/writeup/chemistry.md)
 
 **30 秒看一次诊断**　[化学计量回放](https://chris-tlc.github.io/YHer-Chemistry/replay.html#mole)：配液题填 82 和 8.2，下一题有什么不同？另有[提前结束](https://chris-tlc.github.io/YHer-Chemistry/replay.html#redox)和[验证未通过](https://chris-tlc.github.io/YHer-Chemistry/replay.html#iron)两个案例。回放采用引擎模拟作答，免安装。
 
